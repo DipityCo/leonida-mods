@@ -1,11 +1,12 @@
-# Only the mod is released. `vise` and `vise-sys` share its version and tag, so
-# that a change to them releases the mod.
+# Only the mod is released. `vise` and `vise-sys` get versions, but no tags: they
+# are compared with the mod's last release, so that a fix in them releases the mod.
 
 [workspace]
 # Nothing here is on crates.io: versions come from the git tags.
 git_only = true
 # Release only when a release PR is merged.
 release_always = false
+release_commits = "^(feat|fix)[(!:]"
 git_tag_name = "standout-customs-v{{ version }}"
 git_tag_enable = false
 git_release_enable = false
@@ -15,7 +16,6 @@ semver_check = false
 
 [[package]]
 name = "standout-customs"
-version_group = "standout-customs"
 git_tag_enable = true
 git_release_enable = true
 git_release_name = "Standout Customs {{ version }}"
@@ -23,11 +23,3 @@ git_release_name = "Standout Customs {{ version }}"
 git_release_draft = true
 changelog_update = true
 changelog_include = ["vise", "vise-sys"]
-
-[[package]]
-name = "vise"
-version_group = "standout-customs"
-
-[[package]]
-name = "vise-sys"
-version_group = "standout-customs"

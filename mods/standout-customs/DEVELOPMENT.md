@@ -15,7 +15,7 @@ This needs `cargo-xwin` and the VISE submodule; see the [main README](../../READ
 
 Add `--features debug-tools` for the **testing build**. It counts every standout as discovered, has the [debug tools](#debug-tools) below, and keeps its files in `<game>/standout-customs/`.
 
-[release-plz](https://release-plz.dev) handles releases. It keeps a pull request open with the next version and changelog, written from the commit messages. Merge it, and GitHub puts the normal build in a draft release for you to publish.
+[release-plz](https://release-plz.dev) handles releases. Once `main` has a `feat` or `fix` commit, it opens a pull request with the next version and changelog, written from the commit messages. Merge it, and GitHub puts the normal build in a draft release for you to publish.
 
 ## How it works
 
