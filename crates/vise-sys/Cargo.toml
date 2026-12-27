@@ -1,6 +1,6 @@
 [package]
 name = "vise-sys"
-version = "0.1.0"
+version = "0.1.1"
 description = "Raw FFI bindings to the VISE (VI Script Extender) plugin C ABI"
 edition.workspace = true
 rust-version.workspace = true
