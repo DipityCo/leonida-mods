@@ -1,0 +1,7 @@
+[toolchain]
+channel = "stable"
+# Mods are Windows x64 DLLs (renamed .asi), built for the MSVC target: with the
+# GNU one they are about 190 KiB larger.
+# The Linux target is for `vise` plugins for VISE's native Linux build (`.so`),
+# which has no hooks yet, so standout-customs can't run there.
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]

@@ -1,0 +1,3 @@
+[alias]
+# Cross-build Windows x64 mods from macOS/Linux (needs `cargo install --locked cargo-xwin`).
+build-win = "xwin build --target x86_64-pc-windows-msvc"

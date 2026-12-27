@@ -1,0 +1,68 @@
+# Signatures for natives in natives.<build>.json, one a line:
+#
+#   /// What it does, if its name does not say (optional; Markdown).
+#   NAMESPACE::NAME(parameter: Type, ...) -> Type
+#
+# build.rs gives each native here its signature, so that calls (`NativeInvoker::call`)
+# and hooks (`native_hook!`) of it are checked by the compiler and need no
+# `unsafe`. So a native belongs here only if
+# - its parameters and result are known, all of them, from more than a guess:
+#   VISE's disassembly (docs/re-deep, docs/re-shards and
+#   docs/natives-verified-<build>.md in its repository) or calls seen to work;
+# - with any arguments of those types it doesn't corrupt memory, as far as is
+#   known. `VEHICLE::DELETE_VEHICLE` crashes on some vehicles: it stays out;
+# - what it leaves in an Out<Array> is null or a list, whatever it was asked:
+#   the crate reads it with no further check.
+# Everyone else can still use `Native::with_signature`.
+#
+# Types: NativeHandle (an entity's or another handle, two cells), u32 (a hash),
+# i32, u64, f32, bool; and for parameters also In<T> and Out<T> (a pointer it
+# reads or writes a T at), T being one of those six, StatId, Array (In<Array> is a
+# scrArray*, Out<Array> a scrArray**, a list the native answers) or, for In, CStr
+# (text).
+
+ENTITY::DOES_ENTITY_EXIST(entity: NativeHandle) -> bool
+/// The entity's 64-bit model hash (MurmurHash3, not `joaat`).
+ENTITY::GET_ENTITY_MODEL(entity: NativeHandle) -> u64
+
+/// `key` is an item hash, with a kind of lookup in the high 32 bits: Customs
+/// asks for `0x2_<kit>` to get the item that sells a kit.
+ITEMDATABASE::_GET_ITEM_CATEGORY(key: u64) -> u32
+ITEMDATABASE::_ITEMDATABASE_IS_ITEM_BLOCKED(item: u32) -> bool
+
+/// The vehicle `ped` is in, or with `entering` the one it is getting into.
+PED::GET_VEHICLE_PED_IS_USING(ped: NativeHandle, entering: bool) -> NativeHandle
+
+/// The player's ped.
+PLAYER::PLAYER_PED_ID() -> NativeHandle
+
+STATS::STAT_ID_IS_VALID(stat: In<StatId>) -> bool
+/// False if there is no such stat; the value goes in the low byte of `out`.
+STATS::STAT_ID_GET_BOOL(stat: In<StatId>, out: Out<u64>) -> bool
+/// False if there is no such stat.
+STATS::STAT_ID_GET_FLOAT(stat: In<StatId>, out: Out<f32>) -> bool
+/// False if there is no such stat.
+STATS::STAT_ID_GET_INT(stat: In<StatId>, out: Out<i32>) -> bool
+
+VEHICLE::_ADD_MOD_ITEM_TO_VEHICLE(vehicle: NativeHandle, item: u32)
+VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH(vehicle: NativeHandle, preset: u32)
+/// 0 or `u32::MAX` if the slot is empty.
+VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE(vehicle: NativeHandle, slot: u32) -> u32
+/// The vehicle's own item in the item database.
+VEHICLE::_GET_CURRENT_VEHICLE_ITEM(vehicle: NativeHandle) -> u32
+/// The parts that fit the vehicle's `slot` and are sold at a shop type in
+/// `shops`: how Customs makes its lists.
+VEHICLE::_GET_MOD_ITEMS_FOR_SLOT(vehicle: NativeHandle, slot: u32, shops: In<Array>, items: Out<Array>)
+VEHICLE::_GET_MOD_ITEMS_ON_VEHICLE(vehicle: NativeHandle, items: Out<Array>)
+VEHICLE::_GET_MOD_SLOTS_FOR_VEHICLE(vehicle: NativeHandle, slots: Out<Array>)
+VEHICLE::_GET_SHOP_TYPES_FOR_MOD_ITEM(item: u32, shops: Out<Array>)
+VEHICLE::_GET_SHOP_VEHICLE_PRESETS(vehicle: NativeHandle, presets: Out<Array>)
+/// The items a kit or a group of parts holds; false if it holds none.
+VEHICLE::_GET_VEHICLE_CHILD_MOD_ITEMS(item: u32, children: Out<Array>) -> bool
+/// `u32::MAX` if there is no such item.
+VEHICLE::_GET_VEHICLE_MOD_CATEGORY_FROM_ITEM(item: u32) -> u32
+/// `u32::MAX` if there is no such item.
+VEHICLE::_GET_VEHICLE_MOD_ITEM_SLOT(item: u32) -> u32
+VEHICLE::_GET_VEHICLE_PRESET_MAKE_ITEM(preset: u32) -> u32
+VEHICLE::_IS_MOD_INSTALLED_ON_VEHICLE(vehicle: NativeHandle, item: u32) -> bool
+VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE(vehicle: NativeHandle, item: u32)

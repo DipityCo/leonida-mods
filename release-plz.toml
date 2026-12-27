@@ -1,0 +1,33 @@
+# Only the mod is released. `vise` and `vise-sys` share its version and tag, so
+# that a change to them releases the mod.
+
+[workspace]
+# Nothing here is on crates.io: versions come from the git tags.
+git_only = true
+# Release only when a release PR is merged.
+release_always = false
+git_tag_name = "standout-customs-v{{ version }}"
+git_tag_enable = false
+git_release_enable = false
+changelog_update = false
+# It would build `vise` without the VISE submodule, which fails.
+semver_check = false
+
+[[package]]
+name = "standout-customs"
+version_group = "standout-customs"
+git_tag_enable = true
+git_release_enable = true
+git_release_name = "Standout Customs {{ version }}"
+# A draft until `standout_customs.asi` is in it and someone publishes it.
+git_release_draft = true
+changelog_update = true
+changelog_include = ["vise", "vise-sys"]
+
+[[package]]
+name = "vise"
+version_group = "standout-customs"
+
+[[package]]
+name = "vise-sys"
+version_group = "standout-customs"

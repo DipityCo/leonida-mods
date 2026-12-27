@@ -1,0 +1,44 @@
+[package]
+name = "standout-customs"
+version = "0.1.0"
+description = "Sell unlocked standout vehicles' looks as Full Kits for their base model"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# The debug tools, on Ctrl+Shift hotkeys: the dump that writes the standouts
+# file, and what helps to check a kit (DEVELOPMENT.md, "Debug tools"). Also
+# reads the player's `standout-customs/standouts.toml` at run time, so a change
+# can be tried without a rebuild.
+debug-tools = ["dep:serde", "dep:toml", "dep:windows-sys"]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+vise = { workspace = true, features = ["log"] }
+log.workspace = true
+serde = { version = "1", features = ["derive"], optional = true }
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", optional = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Threading",
+] }
+
+# `build.rs` turns `standouts.toml` into Rust; the tests read it too.
+[build-dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+
+[lints]
+workspace = true

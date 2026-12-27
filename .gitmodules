@@ -1,0 +1,4 @@
+[submodule "crates/vise/vendor/VISE"]
+	path = crates/vise/vendor/VISE
+	url = https://github.com/letilav0/VISE.git
+	shallow = true
