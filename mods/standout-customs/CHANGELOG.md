@@ -11,4 +11,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- add the vise crates and standout-customs
+- **Mod shops sell the look of each standout vehicle you have discovered as a Full Kit for its base model.** A look is for sale only at the mod shop that specializes in its model, and only once your story has discovered that standout. The shop lists, prices and fits it like the game's own kits, under a name such as "Black Widow Emerus". This release covers 191 of the game's 281 standouts, and most of the rest are boats, aircraft and cars that no mod shop specializes in. A kit marked "Sold Out" has a part the game still has locked, because the mod never unlocks parts or looks early.

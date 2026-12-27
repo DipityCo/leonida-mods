@@ -12,7 +12,7 @@ It covers 191 of the game's 281 standouts; the rest are mostly boats, aircraft a
 
 ## Install
 
-Put `standout_customs.asi` in VISE's `plugins` folder and start the game. There's nothing to set up, and no menu or hotkeys to learn.
+Download `standout_customs.asi` from the [releases page](https://github.com/DipityCo/leonida-mods/releases), put it in VISE's `plugins` folder and start the game. There's nothing to set up, and no menu or hotkeys to learn.
 
 ## If a look isn't for sale
 
