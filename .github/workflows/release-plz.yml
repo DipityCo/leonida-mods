@@ -75,7 +75,7 @@ jobs:
           tag=$(jq -r '.[] | select(.package_name == "standout-customs") | .tag' <<< "$RELEASES")
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-  # Adds the normal build of the mod to the draft.
+  # Adds a zip with the normal build of the mod to the draft.
   build:
     name: build
     needs: release
@@ -95,5 +95,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release.outputs.tag }}
         run: |
-          mv target/release/standout_customs.dll standout_customs.asi
-          gh release upload "$TAG" standout_customs.asi
+          mkdir -p dist/plugins
+          mv target/release/standout_customs.dll dist/plugins/standout_customs.asi
+          cp mods/standout-customs/README.md LICENSE-MIT LICENSE-APACHE dist
+          cd dist
+          7z a "$TAG.zip" *
+          gh release upload "$TAG" "$TAG.zip"

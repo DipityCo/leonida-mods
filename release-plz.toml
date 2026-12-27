@@ -19,7 +19,7 @@ name = "standout-customs"
 git_tag_enable = true
 git_release_enable = true
 git_release_name = "Standout Customs {{ version }}"
-# A draft until `standout_customs.asi` is in it and someone publishes it.
+# A draft until the zip is in it and someone publishes it.
 git_release_draft = true
 changelog_update = true
 changelog_include = ["vise", "vise-sys"]
