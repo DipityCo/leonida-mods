@@ -27,13 +27,9 @@ const DESCRIPTION: &str = "A part-for-part replica of a one-of-a-kind ride seen 
 /// (`vise:vehicle_shop`, VISE's `docs/abi.md`).
 static VISITS: EventInbox = EventInbox::new(VehicleShopVisit::EVENT);
 
-/// Puts the discovered standouts of the car at a Customs on sale, one a tick.
+/// Puts the discovered standouts of each car at a Customs on sale.
 #[derive(Debug, Default)]
 pub struct Kits {
-    /// The latest car at a Customs.
-    visit: Option<VehicleShopVisit>,
-    /// Where in the catalog to look for its next standout.
-    next: usize,
     /// The presets of those dealt with: on sale, or refused.
     done: Vec<u32>,
     /// The presets of those the log has as not discovered yet.
@@ -50,83 +46,60 @@ pub fn start(host: Host) {
 }
 
 impl Kits {
-    /// Gives the kits of the latest car the parts the catalog has now, and the
-    /// others' when they are next at a Customs.
-    #[cfg(feature = "debug-tools")]
-    pub fn start_over(&mut self) {
-        *self = Self {
-            visit: self.visit.take(),
-            ..Self::default()
-        };
-    }
-
     pub fn tick(&mut self, natives: NativeInvoker<'_>) {
         for event in VISITS.drain() {
-            match event.parse() {
-                Ok(visit) => {
-                    self.visit = Some(visit);
-                    self.next = 0;
-                }
-                Err(why) => log::warn!("a car at a Customs was missed: {why}"),
+            if self.off {
+                return;
             }
-        }
-        if self.off {
-            return;
-        }
-        if let Err(why) = self.sell_next(natives) {
-            log::error!(
-                "standouts can't be sold: {why}. The mod needs a VISE that sells Full Kits of \
-                 mods' own (VISE::_VEHICLE_KIT_ADD)"
-            );
-            self.off = true;
+            let visit = match event.parse() {
+                Ok(visit) => visit,
+                Err(why) => {
+                    log::warn!("a car at a Customs was missed: {why}");
+                    continue;
+                }
+            };
+            if let Err(why) = self.sell(natives, &visit) {
+                log::error!("standouts can't be sold: {why}");
+                self.off = true;
+            }
         }
     }
 
-    fn sell_next(&mut self, natives: NativeInvoker<'_>) -> vise::Result<()> {
-        let all = catalog::standouts();
-        let Some(at) = self.next_in(all) else {
-            self.next = all.len(); // nothing more until the next visit
-            return Ok(());
-        };
-        let standout = &all[at];
-        let name = standout.display_name();
-        self.next = at + 1;
-        if !crate::SKIP_PROGRESSION && !discovered(natives, standout.kit)? {
-            if !self.told.contains(&standout.preset) {
-                log::info!("{name} is not on sale: you haven't discovered it yet");
-                self.told.push(standout.preset);
+    fn sell(&mut self, natives: NativeInvoker<'_>, visit: &VehicleShopVisit) -> vise::Result<()> {
+        for standout in catalog::standouts().iter().filter(|s| sells(visit, s)) {
+            if self.done.contains(&standout.preset) {
+                continue;
             }
-            return Ok(());
-        }
-        let parts = parts_to_sell(natives, standout)?;
-        let kit = VehicleKit {
-            id: kit_id(standout),
-            vehicle: standout.model,
-            shop_types: &[standout.shop],
-            name: &name,
-            description: Some(DESCRIPTION),
-            parts: &parts,
-        };
-        match natives.add_vehicle_kit(&kit) {
-            Ok(()) => log::info!("{name} is on sale, with {} parts", parts.len()),
-            Err(VehicleKitError::NotReady) => {
+            let name = standout.display_name();
+            if !crate::SKIP_PROGRESSION && !discovered(natives, standout.kit)? {
+                if !self.told.contains(&standout.preset) {
+                    log::info!("{name} is not on sale: you haven't discovered it yet");
+                    self.told.push(standout.preset);
+                }
+                continue;
+            }
+            let parts = parts_to_sell(natives, standout)?;
+            let kit = VehicleKit {
+                id: kit_id(standout),
+                vehicle: standout.model,
+                shop_types: &[standout.shop],
+                name: &name,
+                description: Some(DESCRIPTION),
+                parts: &parts,
+            };
+            match natives.add_vehicle_kit(&kit) {
+                Ok(()) => log::info!("{name} is on sale, with {} parts", parts.len()),
                 // Tried again at the next event: there is one a second while
                 // the shop asks for the car's parts.
-                self.next = all.len();
-                return Ok(());
+                Err(VehicleKitError::NotReady) => return Ok(()),
+                Err(VehicleKitError::Call(why)) => {
+                    return Err(why.context("VISE::_VEHICLE_KIT_ADD"));
+                }
+                Err(why) => log::warn!("{name} is NOT on sale: {why}"),
             }
-            Err(VehicleKitError::Call(why)) => return Err(why),
-            Err(why) => log::warn!("{name} is NOT on sale: {why}"),
+            self.done.push(standout.preset);
         }
-        self.done.push(standout.preset);
         Ok(())
-    }
-
-    /// Where in `all` the next standout this visit is about is.
-    fn next_in(&self, all: &[Standout]) -> Option<usize> {
-        let visit = self.visit.as_ref()?;
-        (self.next..all.len())
-            .find(|&at| sells(visit, &all[at]) && !self.done.contains(&all[at].preset))
     }
 }
 
@@ -137,9 +110,12 @@ fn sells(visit: &VehicleShopVisit, standout: &Standout) -> bool {
 
 /// The parts of `standout` that its kit holds: all but the tracker.
 fn parts_to_sell(natives: NativeInvoker<'_>, standout: &Standout) -> vise::Result<Vec<u32>> {
+    let slot_of = VEHICLE::_GET_VEHICLE_MOD_ITEM_SLOT;
     let mut parts = Vec::with_capacity(standout.parts.len());
     for part in standout.parts.iter() {
-        let slot = natives.call(VEHICLE::_GET_VEHICLE_MOD_ITEM_SLOT, part)?;
+        let slot = natives
+            .call(slot_of, part)
+            .map_err(|why| why.context(slot_of.name()))?;
         if slot != TRACKER_SLOT {
             parts.push(part);
         }
@@ -149,10 +125,10 @@ fn parts_to_sell(natives: NativeInvoker<'_>, standout: &Standout) -> vise::Resul
 
 /// Whether the compendium of the save being played has the standout of `kit`.
 fn discovered(natives: NativeInvoker<'_>, kit: u32) -> vise::Result<bool> {
-    natives.call(
-        PLAYER::_GET_HAS_PLAYER_DISCOVERED_CHARACTER_NAME_SP,
-        (STORY_PLAYER, VEHICLES, kit),
-    )
+    let has = PLAYER::_GET_HAS_PLAYER_DISCOVERED_CHARACTER_NAME_SP;
+    natives
+        .call(has, (STORY_PLAYER, VEHICLES, kit))
+        .map_err(|why| why.context(has.name()))
 }
 
 /// The id of a standout's kit: our own, and the same every time, as a kit VISE
@@ -171,31 +147,23 @@ mod tests {
     }
 
     #[test]
-    fn a_visit_sells_the_cars_own_standouts_each_once() {
-        let all = catalog::standouts();
-        let at = |model: &str, shops: &[u32]| Kits {
-            visit: Some(VehicleShopVisit {
+    fn a_visit_sells_the_cars_own_standouts() {
+        let names = |model: &str, shops: &[u32]| -> Vec<String> {
+            let visit = VehicleShopVisit {
                 vehicle: joaat(&format!("{model}_base_spec")),
                 shop_types: shops.to_vec(),
-            }),
-            ..Kits::default()
+            };
+            let all = catalog::standouts().iter();
+            all.filter(|s| sells(&visit, s))
+                .map(Standout::display_name)
+                .collect()
         };
-        let mut kits = at("emerus", &[2, 11, 16]);
-        let mut names = Vec::new();
-        while let Some(at) = kits.next_in(all) {
-            names.push(all[at].display_name());
-            kits.next = at + 1;
-            kits.done.push(all[at].preset);
-        }
-        assert_eq!(names.len(), 5);
-        assert!(names.iter().all(|name| name.ends_with(" Emerus")));
-        // On the next visit there is nothing left.
-        kits.next = 0;
-        assert_eq!(kits.next_in(all), None);
-        // Nor is there at another shop, for a car without any, or before a visit.
-        assert_eq!(at("emerus", &[10, 11, 16]).next_in(all), None);
-        assert_eq!(at("nothing", &[2, 11, 16]).next_in(all), None);
-        assert_eq!(Kits::default().next_in(all), None);
+        let emerus = names("emerus", &[2, 11, 16]);
+        assert_eq!(emerus.len(), 5);
+        assert!(emerus.iter().all(|name| name.ends_with(" Emerus")));
+        // None at another shop, or for a car without any.
+        assert!(names("emerus", &[10, 11, 16]).is_empty());
+        assert!(names("nothing", &[2, 11, 16]).is_empty());
     }
 
     #[test]

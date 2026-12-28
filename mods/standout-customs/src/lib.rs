@@ -32,7 +32,7 @@ mod report;
 #[cfg(feature = "debug-tools")]
 mod tools;
 
-use vise::{Capability, Host, NativeInvoker, Plugin, PluginInfo};
+use vise::{Host, NativeInvoker, Plugin, PluginInfo};
 #[cfg(feature = "debug-tools")]
 use vise::{Hud, HudPlugin, KeyEvent, KeyboardPlugin};
 
@@ -55,9 +55,6 @@ impl Plugin for StandoutCustoms {
     );
 
     fn init(host: Host) -> vise::Result<Self> {
-        if !host.has_capability(Capability::Natives) {
-            log::warn!("host lacks the \"natives\" capability");
-        }
         #[cfg(feature = "debug-tools")]
         {
             tools::start();
@@ -80,7 +77,7 @@ impl Plugin for StandoutCustoms {
             self.tools.tick(natives, dt_seconds);
             if self.tools.take_reload() && tools::load_standouts() {
                 log::info!("now {} standouts", catalog::standouts().len());
-                self.kits.start_over();
+                self.kits = kits::Kits::default();
             }
         }
         self.kits.tick(natives);
