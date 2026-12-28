@@ -15,7 +15,7 @@ pub struct Standout {
     /// The Customs shop type that sells it.
     pub shop: u32,
     pub preset: u32,
-    /// Its kit item: the `kitcollected` qualifier read for the unlock.
+    /// Its kit item: what the game's compendium has it as.
     pub kit: u32,
     /// Every part on the car with its preset.
     pub parts: Parts,

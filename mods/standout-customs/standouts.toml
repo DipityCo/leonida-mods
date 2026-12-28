@@ -10,8 +10,8 @@
 #   shop     0x2 Luxury, 0x3 Hot Rod, 0x4 Lowrider, 0x5 Muscle, 0x6 Off-Road,
 #            0xa Tuner, 0xc Chopper, 0xd Dirt Bike, 0xe Sports Bike
 #   preset   the standout's shop preset.
-#   kit      its kit item, `joaat("vehiclepreset_" + <preset name>)`: the
-#            `kitcollected` stat qualifier read for the unlock.
+#   kit      its kit item, `joaat("vehiclepreset_" + <preset name>)`: what
+#            the game's compendium has it as.
 #   parts    every part on the car with its preset. The mod leaves out the
 #            tracker.
 
