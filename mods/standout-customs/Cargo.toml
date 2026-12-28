@@ -1,6 +1,6 @@
 [package]
 name = "standout-customs"
-version = "0.1.0"
+version = "0.1.1"
 description = "Sell unlocked standout vehicles' looks as Full Kits for their base model"
 edition.workspace = true
 rust-version.workspace = true

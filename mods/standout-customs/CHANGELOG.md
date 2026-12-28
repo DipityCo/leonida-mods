@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1](https://github.com/DipityCo/leonida-mods/compare/standout-customs-v0.1.0...standout-customs-v0.1.1) - 2026-12-28
+
+### Fixed
+
+- check the compendium instead of kitcollected
+
+### Other
+
+- add all of a car's kits at once
+- release standout-customs as a zip
+- release only for features and fixes, with vise versioned on its own
+- link the download and use the release notes in the changelog
+
 ## [0.1.0](https://github.com/DipityCo/leonida-mods/releases/tag/standout-customs-v0.1.0) - 2026-12-27
 
 ### Added
