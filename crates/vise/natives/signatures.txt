@@ -33,6 +33,10 @@ ITEMDATABASE::_ITEMDATABASE_IS_ITEM_BLOCKED(item: u32) -> bool
 /// The vehicle `ped` is in, or with `entering` the one it is getting into.
 PED::GET_VEHICLE_PED_IS_USING(ped: NativeHandle, entering: bool) -> NativeHandle
 
+/// Whether the story's compendium has `name` as discovered. `player` is 0;
+/// `kind` is 1 for animals, 3 for vehicles or 5 for weapons; a vehicle's name is
+/// its model's, or a standout's kit item.
+PLAYER::_GET_HAS_PLAYER_DISCOVERED_CHARACTER_NAME_SP(player: i32, kind: i32, name: u32) -> bool
 /// The player's ped.
 PLAYER::PLAYER_PED_ID() -> NativeHandle
 

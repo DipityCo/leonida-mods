@@ -2,7 +2,7 @@
 //! for its base model at the car's preferred shop.
 //!
 //! When a car gets to the Customs that sells its standouts, VISE puts a Full
-//! Kit on sale for each one found in the game's progression (see `kits`). The
+//! Kit on sale for each one the player has discovered (see `kits`). The
 //! standouts come from `catalog`.
 //!
 //! The debug tools (the dump that writes the standouts file, and what helps to
@@ -43,9 +43,8 @@ pub struct StandoutCustoms {
     tools: tools::Tools,
 }
 
-/// For testing a standout's Full Kit: counts every standout as found whatever
-/// the progression record says (see `kits`). On in `debug-tools` builds only,
-/// so the default (release) build always follows the progression record.
+/// For testing a standout's Full Kit: counts every standout as
+/// discovered (see `kits`). On in `debug-tools` builds only.
 const SKIP_PROGRESSION: bool = cfg!(feature = "debug-tools");
 
 impl Plugin for StandoutCustoms {
@@ -62,7 +61,7 @@ impl Plugin for StandoutCustoms {
         #[cfg(feature = "debug-tools")]
         {
             tools::start();
-            log::warn!("TESTING BUILD: every standout counts as found");
+            log::warn!("TESTING BUILD: every standout counts as discovered");
         }
         kits::start(host);
         log::info!("loaded: {} standouts", catalog::standouts().len());

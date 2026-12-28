@@ -20,10 +20,10 @@ Add `--features debug-tools` for the **testing build**. It counts every standout
 ## How it works
 
 1. **At a mod shop:** VISE sends an event (`vise:vehicle_shop`) when the shop's garage door opens for a car. The mod then goes through the standouts that shop can sell for that car.
-2. **Discovered or not:** a standout counts as discovered once the game has recorded its kit as collected. That is the stat `kitcollected` for the standout's kit item, with `story000` as its owner.
+2. **Discovered or not:** a standout counts as discovered once the game's compendium has its kit item.
 3. **For sale:** for each one discovered, the mod calls `VISE::_VEHICLE_KIT_ADD` with the car, shop, name, description and parts. From there the game lists, prices and fits the kit like its own.
 
-`vise.log` says when a kit goes on sale, or why VISE refused it. It says nothing about standouts you haven't discovered.
+`vise.log` says when a kit goes on sale, when it doesn't because you haven't discovered the standout, or why VISE refused it.
 
 A few things to know:
 

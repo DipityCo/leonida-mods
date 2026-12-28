@@ -1,4 +1,4 @@
-//! Has VISE sell each found standout as a Full Kit of its own
+//! Has VISE sell each discovered standout as a Full Kit of its own
 //! (`VISE::_VEHICLE_KIT_ADD`): the game then lists it, prices it and fits it
 //! as it does its own kits, with no hook of ours.
 //!
@@ -6,20 +6,16 @@
 //! stays until the game is restarted and takes one of the 256 items VISE has for
 //! all mods together, and there are about as many standouts.
 //!
-//! A standout is found when the game's progression record says its kit was
-//! collected: the bool stat `kitcollected` qualified by the standout's kit
-//! item, owner `story000` (the whole story; the record behind "STANDOUT
-//! VEHICLES FOUND").
+//! A standout is discovered when the game's compendium has its kit item. The
+//! stat `kitcollected` won't do: some standouts have none.
 
 use crate::catalog::{self, Standout};
-use vise::natives::VEHICLE;
-use vise::rage::StatId;
+use vise::natives::{PLAYER, VEHICLE};
 use vise::{EventInbox, Host, NativeInvoker, VehicleKit, VehicleKitError, VehicleShopVisit, joaat};
 
-/// `joaat("kitcollected")`: bool, one per collected kit.
-const KIT_COLLECTED: u32 = 0xbb8d_6a51;
-/// `joaat("story000")`: the stat owner for the whole story.
-const STORY: u32 = 0x5b5e_effe;
+/// The story's player, and vehicles, as the compendium numbers them.
+const STORY_PLAYER: i32 = 0;
+const VEHICLES: i32 = 3;
 
 /// `joaat("tracker")`: the tracker is no part of a look, so kits leave it out.
 pub const TRACKER_SLOT: u32 = 0x8c57_0222;
@@ -31,7 +27,7 @@ const DESCRIPTION: &str = "A part-for-part replica of a one-of-a-kind ride seen 
 /// (`vise:vehicle_shop`, VISE's `docs/abi.md`).
 static VISITS: EventInbox = EventInbox::new(VehicleShopVisit::EVENT);
 
-/// Puts the found standouts of the car at a Customs on sale, one a tick.
+/// Puts the discovered standouts of the car at a Customs on sale, one a tick.
 #[derive(Debug, Default)]
 pub struct Kits {
     /// The latest car at a Customs.
@@ -40,6 +36,8 @@ pub struct Kits {
     next: usize,
     /// The presets of those dealt with: on sale, or refused.
     done: Vec<u32>,
+    /// The presets of those the log has as not discovered yet.
+    told: Vec<u32>,
     /// Whether VISE or the game can't do it at all.
     off: bool,
 }
@@ -93,7 +91,11 @@ impl Kits {
         let standout = &all[at];
         let name = standout.display_name();
         self.next = at + 1;
-        if !crate::SKIP_PROGRESSION && !found(natives, standout.kit)? {
+        if !crate::SKIP_PROGRESSION && !discovered(natives, standout.kit)? {
+            if !self.told.contains(&standout.preset) {
+                log::info!("{name} is not on sale: you haven't discovered it yet");
+                self.told.push(standout.preset);
+            }
             return Ok(());
         }
         let parts = parts_to_sell(natives, standout)?;
@@ -145,11 +147,12 @@ fn parts_to_sell(natives: NativeInvoker<'_>, standout: &Standout) -> vise::Resul
     Ok(parts)
 }
 
-/// Whether the progression record of the save being played has `kit` as
-/// collected.
-fn found(natives: NativeInvoker<'_>, kit: u32) -> vise::Result<bool> {
-    let collected = natives.stat_bool(&StatId::new(KIT_COLLECTED, kit, STORY))?;
-    Ok(collected.unwrap_or(false))
+/// Whether the compendium of the save being played has the standout of `kit`.
+fn discovered(natives: NativeInvoker<'_>, kit: u32) -> vise::Result<bool> {
+    natives.call(
+        PLAYER::_GET_HAS_PLAYER_DISCOVERED_CHARACTER_NAME_SP,
+        (STORY_PLAYER, VEHICLES, kit),
+    )
 }
 
 /// The id of a standout's kit: our own, and the same every time, as a kit VISE
@@ -163,9 +166,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_hashes_are_the_names() {
-        assert_eq!(joaat("kitcollected"), KIT_COLLECTED);
-        assert_eq!(joaat("story000"), STORY);
+    fn the_tracker_slot_is_its_name() {
         assert_eq!(joaat("tracker"), TRACKER_SLOT);
     }
 
