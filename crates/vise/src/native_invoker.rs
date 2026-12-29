@@ -19,8 +19,10 @@ use std::marker::PhantomData;
 /// use vise::{NativeHandle, NativeInvoker};
 ///
 /// /// Takes one, so it can only be called in a tick.
-/// fn vehicle(natives: NativeInvoker<'_>) -> vise::Result<NativeHandle> {
-///     let ped = natives.call(PLAYER::PLAYER_PED_ID, ())?;
+/// fn vehicle(natives: NativeInvoker<'_>) -> vise::Result<Option<NativeHandle>> {
+///     let Some(ped) = natives.call(PLAYER::PLAYER_PED_ID, ())? else {
+///         return Ok(None);
+///     };
 ///     natives.call(PED::GET_VEHICLE_PED_IS_USING, (ped, false))
 /// }
 /// ```
@@ -127,12 +129,11 @@ impl NativeInvoker<'_> {
     /// Calls a native with its own arguments and returns its result:
     ///
     /// ```no_run
-    /// use vise::natives::{PED, PLAYER, VEHICLE};
+    /// use vise::natives::VEHICLE;
     /// use vise::rage::OutArray;
+    /// use vise::{NativeHandle, NativeInvoker};
     ///
-    /// fn presets(natives: vise::NativeInvoker<'_>) -> vise::Result<Vec<u32>> {
-    ///     let ped = natives.call(PLAYER::PLAYER_PED_ID, ())?;
-    ///     let vehicle = natives.call(PED::GET_VEHICLE_PED_IS_USING, (ped, false))?;
+    /// fn presets(natives: NativeInvoker<'_>, vehicle: NativeHandle) -> vise::Result<Vec<u32>> {
     ///     let mut presets = OutArray::new();
     ///     natives.call(VEHICLE::_GET_SHOP_VEHICLE_PRESETS, (vehicle, &mut presets))?;
     ///     Ok(presets.hashes()?) // copied out as the native returned

@@ -36,8 +36,8 @@ impl fmt::Debug for NativeHash {
 /// ```
 /// use vise::{Native, NativeHandle, NativeHash};
 ///
-/// // SAFETY: a ped handle and a bool in, a vehicle handle out.
-/// const VEHICLE_OF: Native<fn(NativeHandle, bool) -> NativeHandle> = unsafe {
+/// // SAFETY: a ped handle and a bool in, a vehicle handle or none out.
+/// const VEHICLE_OF: Native<fn(NativeHandle, bool) -> Option<NativeHandle>> = unsafe {
 ///     Native::new("PED::GET_VEHICLE_PED_IS_USING", NativeHash(0xE5D1_5782_9F6B_52FE))
 ///         .with_signature()
 /// };
@@ -177,6 +177,9 @@ impl<S> From<Native<S>> for NativeHash {
 /// A 16-byte handle, two script cells wide: an entity's (ped, vehicle, object…),
 /// or another thing's that natives name with one, e.g. a ped group's or a script
 /// thread's.
+///
+/// All zero is no handle. Where a native may take or return that, its signature
+/// has an `Option<NativeHandle>`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct NativeHandle {
     pub lo: u64,
@@ -184,9 +187,11 @@ pub struct NativeHandle {
 }
 
 impl NativeHandle {
+    /// Whether it is all zero, so no handle. One that isn't may still be of an
+    /// entity that is gone, which `ENTITY::DOES_ENTITY_EXIST` tells.
     #[must_use]
-    pub const fn is_valid(self) -> bool {
-        self.lo != 0 || self.hi != 0
+    pub const fn is_null(self) -> bool {
+        self.lo == 0 && self.hi == 0
     }
 }
 
@@ -306,8 +311,8 @@ impl NativeCall {
 
 /// A value that goes into native argument cells.
 ///
-/// Implemented for `u32`, `i32`, `u64`, `bool`, `f32`, [`NativeHandle`]
-/// (two cells), `&CStr` (a pointer to the NUL-terminated text) and `&T` /
+/// Implemented for `u32`, `i32`, `u64`, `bool`, `f32`, [`NativeHandle`] (or an
+/// `Option` of one; two cells), `&CStr` (a pointer to the NUL-terminated text) and `&T` /
 /// `&mut T` (a pointer to `T`, for in and out parameters; the borrow lasts
 /// for the whole call).
 pub trait NativeArg {
@@ -331,6 +336,12 @@ cell_args! {
     bool => push_bool,
     f32 => push_f32,
     NativeHandle => push_handle,
+}
+
+impl NativeArg for Option<NativeHandle> {
+    fn push_to(&mut self, call: &mut NativeCall) {
+        call.push_handle(self.unwrap_or_default());
+    }
 }
 
 impl<T> NativeArg for &T {
@@ -392,8 +403,8 @@ tuple_args!(A B C D E F G H I J K L);
 /// A value read from native cells: what a native returned, or an argument of
 /// a hooked one.
 ///
-/// Implemented for `()`, `u64`, `u32`, `i32`, `f32`, `bool`, [`NativeHandle`]
-/// (two cells), the pointers a hook is given ([`ScriptPointer`](crate::ScriptPointer),
+/// Implemented for `()`, `u64`, `u32`, `i32`, `f32`, `bool`, [`NativeHandle`] (or
+/// an `Option` of one; two cells), the pointers a hook is given ([`ScriptPointer`](crate::ScriptPointer),
 /// [`LiveArray`](crate::rage::LiveArray)) and tuples of them.
 pub trait FromCells: Sized {
     /// How many cells it takes.
@@ -451,6 +462,15 @@ impl FromCells for NativeHandle {
             lo: cells[0],
             hi: cells[1],
         }
+    }
+}
+
+impl FromCells for Option<NativeHandle> {
+    const CELLS: usize = NativeHandle::CELLS;
+    unsafe fn from_cells(cells: &[u64]) -> Self {
+        // SAFETY: any cells do.
+        let handle = unsafe { NativeHandle::from_cells(cells) };
+        (!handle.is_null()).then_some(handle)
     }
 }
 
@@ -545,6 +565,17 @@ mod tests {
             .push_f32(1.5);
         assert_eq!(call.ctx.arg_count, 5);
         assert_eq!(&call.ctx.args[..5], &[1, 2, 0xFFFF_FFFF, 1, 0x3FC0_0000]);
+    }
+
+    #[test]
+    fn a_missing_handle_is_all_zero() {
+        let handle = NativeHandle { lo: 0, hi: 2 };
+        let mut call = NativeCall::new();
+        (None::<NativeHandle>, Some(handle)).push_all(&mut call);
+        assert_eq!(call.arg_cells(), [0, 0, 0, 2]);
+        let read =
+            unsafe { <(Option<NativeHandle>, Option<NativeHandle>)>::from_cells(call.arg_cells()) };
+        assert_eq!(read, (None, Some(handle)));
     }
 
     #[test]

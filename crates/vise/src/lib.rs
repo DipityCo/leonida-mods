@@ -53,7 +53,7 @@
 //! # fn init(_: Host) -> vise::Result<Self> { Ok(Hello) }
 //!
 //! fn tick(&mut self, natives: NativeInvoker<'_>, _dt_seconds: f64) {
-//!     if let Ok(ped) = natives.call(PLAYER::PLAYER_PED_ID, ()) {
+//!     if let Ok(Some(ped)) = natives.call(PLAYER::PLAYER_PED_ID, ()) {
 //!         // `ped` is the player's `NativeHandle`.
 //!     }
 //! }

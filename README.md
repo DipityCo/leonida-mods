@@ -54,7 +54,7 @@ Natives can be called only on the game's script thread, during the plugin's tick
 
 ```rust
 fn tick(&mut self, natives: NativeInvoker<'_>, _: f64) {
-    if let Ok(ped) = natives.call(PLAYER::PLAYER_PED_ID, ()) {
+    if let Ok(Some(ped)) = natives.call(PLAYER::PLAYER_PED_ID, ()) {
         // `ped` is a `NativeHandle`; the arguments and the result have the native's own types.
     }
 }
