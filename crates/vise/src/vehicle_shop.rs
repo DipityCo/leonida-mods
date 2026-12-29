@@ -3,12 +3,12 @@
 //! `VISE::_VEHICLE_KIT_ADD`), and its event for a vehicle at one. Both need VISE
 //! 1.1.0 or newer.
 
-use crate::{Error, NativeCall, NativeHash, NativeInvoker, joaat};
+use crate::{Error, Native, NativeCall, NativeHash, NativeInvoker, joaat};
 use std::ffi::CString;
 use std::fmt;
 use std::str::FromStr;
 
-const ADD: NativeHash = NativeHash(0x5649_5345_564B_4144);
+const ADD: Native = Native::new("VISE::_VEHICLE_KIT_ADD", NativeHash(0x5649_5345_564B_4144));
 
 /// A Full Kit for [`NativeInvoker::add_vehicle_kit`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,10 +142,10 @@ impl NativeInvoker<'_> {
         // SAFETY: what the native takes: three texts, and two arrays, each with
         // its count. It copies them, and checks the values.
         let answer = unsafe {
-            self.invoke_native(ADD, &mut call)?;
-            call.result()?
+            self.invoke_native(ADD, &mut call)
+                .and_then(|()| call.result())
         };
-        VehicleKitError::check(answer)
+        VehicleKitError::check(answer.map_err(|why| why.context(ADD.name()))?)
     }
 }
 
@@ -295,7 +295,7 @@ mod tests {
         assert_eq!(add_at(&[2, 10]), Ok(()));
         assert_eq!(add_at(&[2, 3]), Err(VehicleKitError::NoKitsAtShop));
         assert_eq!(add_at(&[4]), Err(VehicleKitError::Refused(-7)));
-        let refused = Err(VehicleKitError::Call(Error::InvalidArg));
+        let refused = Err(VehicleKitError::Call(Error::InvalidArg.context(ADD.name())));
         assert_eq!(add_at(&[48]), refused);
         let nul = VehicleKit {
             name: "Red\0Emerus",

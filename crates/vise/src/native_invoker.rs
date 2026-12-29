@@ -150,8 +150,8 @@ impl NativeInvoker<'_> {
     /// ```
     ///
     /// Fails if VISE does not know the native, or if it returned fewer cells
-    /// than its result takes. For a native the catalog has no signature for,
-    /// see [`Native::with_signature`].
+    /// than its result takes; the error names the native. For a native the
+    /// catalog has no signature for, see [`Native::with_signature`].
     pub fn call<S: Signature>(self, native: Native<S>, mut args: S::Args<'_>) -> Result<S::Ret> {
         let mut call = NativeCall::new();
         args.push_all(&mut call);
@@ -159,11 +159,13 @@ impl NativeInvoker<'_> {
         // `Native::with_signature`'s caller vouched for, and pointers among
         // them are borrowed for the call. The native has just returned when
         // `answered` runs.
-        unsafe {
-            self.invoke_native(native, &mut call)?;
-            S::answered(&mut args);
-            call.result()
-        }
+        let result = unsafe {
+            self.invoke_native(native, &mut call).and_then(|()| {
+                S::answered(&mut args);
+                call.result()
+            })
+        };
+        result.map_err(|why| why.context(native.name()))
     }
 
     /// Calls a native by its hash alone, e.g. one from
@@ -258,7 +260,10 @@ mod tests {
             unsafe { Native::new("TEST::NOTHING", NativeHash(1)).with_signature() };
         const COUNT: Native<fn(u32, NativeHandle, Out<u64>) -> u32> =
             unsafe { Native::new("TEST::COUNT", NativeHash(2)).with_signature() };
-        assert!(natives.call(NOTHING, ()).is_err());
+        assert_eq!(
+            natives.call(NOTHING, ()).unwrap_err().to_string(),
+            "TEST::NOTHING: the native returned 0 result cells, not 1"
+        );
         let handle = NativeHandle::default();
         assert_eq!(natives.call(COUNT, (1, handle, &mut 0)), Ok(4));
 
