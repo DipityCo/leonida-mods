@@ -62,6 +62,9 @@ pub trait Plugin: Sized + Send + 'static {
 /// [`Capability::Keyboard`]; without it, a warning is logged and the plugin
 /// runs without keys. Implementing this is all it takes: [`plugin!`](crate::plugin!)
 /// sees it.
+///
+/// With frame generation, VISE only has keys while some plugin draws, as a
+/// [`HudPlugin`] does.
 pub trait KeyboardPlugin: Plugin {
     /// Called for each key press and release in the game window, in order,
     /// on the window thread, or at the start of the next tick if the plugin
