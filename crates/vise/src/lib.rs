@@ -74,6 +74,11 @@
 //!
 //! [`NativeInvoker`] has an example of a key press that a tick acts on.
 //!
+//! # Testing
+//!
+//! With the `testing` feature, [`testing::FakeGame`] stands in for the game, so
+//! that `cargo test` can run code that calls natives.
+//!
 //! # What is wrapped
 //!
 //! - the plugin lifecycle and its tick ([`Plugin`]), keyboard ([`KeyboardPlugin`]) and
@@ -131,6 +136,8 @@ mod plugin;
 pub mod rage;
 mod shared;
 mod signature;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 mod text_label;
 mod vehicle_shop;
 
