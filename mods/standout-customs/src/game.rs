@@ -1,7 +1,7 @@
 //! The natives the debug tools call from the tick, under shorter names and
 //! with the lists they answer already read.
 
-use vise::natives::{ENTITY, ITEMDATABASE, PED, PLAYER, VEHICLE};
+use vise::natives::{ENTITY, ITEMDATABASE, VEHICLE};
 use vise::rage::{Array, ArrayError, OutArray};
 use vise::{Error, Native, NativeHandle, NativeInvoker, Out, Result};
 
@@ -27,13 +27,7 @@ impl<'tick> Game<'tick> {
 
     /// The vehicle the player is in.
     pub fn players_vehicle(&self) -> Result<NativeHandle> {
-        let vehicle = match self.natives.call(PLAYER::PLAYER_PED_ID, ())? {
-            Some(player) => self
-                .natives
-                .call(PED::GET_VEHICLE_PED_IS_USING, (player, false))?,
-            None => None,
-        };
-        match vehicle {
+        match crate::shop::players_car(self.natives)? {
             Some(vehicle) if self.exists(vehicle)? => Ok(vehicle),
             _ => Err(Error::msg("not in a vehicle")),
         }

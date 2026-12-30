@@ -3,13 +3,15 @@
 //!
 //! When a car gets to the Customs that sells its standouts, VISE puts a Full
 //! Kit on sale for each one the player has discovered (see `kits`). The
-//! standouts come from `catalog`.
+//! standouts come from `catalog`. `shop` keeps the car right while it is there.
 //!
 //! The debug tools (the dump that writes the standouts file, and what helps to
 //! check a kit) are in `tools`, built only with the `debug-tools` feature.
 
 mod catalog;
 mod kits;
+mod props;
+mod shop;
 #[cfg(any(test, feature = "debug-tools"))]
 #[cfg_attr(not(feature = "debug-tools"), allow(dead_code))]
 mod standouts_file;
@@ -33,6 +35,7 @@ use vise::{Hud, HudPlugin, KeyEvent, KeyboardPlugin};
 #[derive(Debug, Default)]
 pub struct StandoutCustoms {
     kits: kits::Kits,
+    shop: shop::Shop,
     #[cfg(feature = "debug-tools")]
     tools: tools::Tools,
 }
@@ -74,8 +77,9 @@ impl Plugin for StandoutCustoms {
                 self.kits = kits::Kits::default();
             }
         }
+        self.shop.tick(natives)?;
         self.kits
-            .tick(natives)
+            .tick(natives, &mut self.shop)
             .map_err(|why| why.context("standouts can't be sold"))
     }
 }

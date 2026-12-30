@@ -27,7 +27,7 @@ Add `--features debug-tools` for the **testing build**. It counts every standout
 
 A few things to know:
 
-- A kit has all of the look's parts, even the ones a stock car has. That way it looks right on a car that has another kit. Only the tracker is left out.
+- A kit has all of the look's parts, even the ones a stock car has. That way it looks right on a car that has another kit. Only the tracker is left out. A look without loose props gets the game's own parts for none, so that those of another look come off.
 - The mod unlocks no parts. A kit with a locked part is added, but the shop says "Sold Out".
 - The game takes some parts off again when the car leaves the shop or a save is loaded. A kit with one of those isn't shown as applied later. Which parts can be left out is still open; see [Car report](#car-report).
 - VISE can't remove a kit once it's added. If you load a save from before a standout was discovered, its kit is still for sale until you restart the game.
