@@ -9,8 +9,8 @@
 //! | on Windows, or Linux with Wine or Proton | `x86_64-pc-windows-*` | the `.dll`, renamed to `.asi` |
 //! | the native Linux build (`libvise_core.so`) | `x86_64-unknown-linux-gnu` | the `.so` |
 //!
-//! VISE 1.1.0's native Linux build has no hooks, and does not offer plugins its
-//! native tracer; [`Host::has_capability`] tells what the host has.
+//! VISE 1.1.0's native Linux build has no hooks; [`Host::has_capability`] tells
+//! what the host has.
 //!
 //! ```no_run
 //! use vise::{Host, Plugin, PluginInfo};
@@ -93,8 +93,7 @@
 //! - Full Kits of a mod's own at the game's vehicle mod shops
 //!   ([`NativeInvoker::add_vehicle_kit`]);
 //! - VISE's events ([`Host::subscribe`]), one of them for a vehicle at such a
-//!   shop ([`VehicleShopVisit`]);
-//! - VISE's live native tracer ([`tracer::NativeTracer`]).
+//!   shop ([`VehicleShopVisit`]).
 //!
 //! Game knowledge, reverse-engineered rather than part of VISE's plugin
 //! interface, and tied to a game build:
@@ -133,7 +132,6 @@ pub mod rage;
 mod shared;
 mod signature;
 mod text_label;
-pub mod tracer;
 mod vehicle_shop;
 
 pub use error::{Error, Result};

@@ -10,9 +10,9 @@ use std::marker::PhantomData;
 #[cfg(doc)]
 use crate::{HandlerFn, HookedCall, Native, NativeInvoker};
 
-/// Marks a [`Native`] whose signature is not known. It can be traced, but
-/// not hooked or called until it is given one with
-/// [`Native::with_signature`]; [`NativeInvoker::call_untyped`] calls it anyway.
+/// Marks a [`Native`] whose signature is not known. It can't be hooked
+/// or called until it is given one with [`Native::with_signature`];
+/// [`NativeInvoker::call_untyped`] calls it anyway.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Untyped {}
 
