@@ -4,7 +4,6 @@
 //! some parts off again once the car leaves the shop or a save is loaded; a kit
 //! with one of those is not shown as applied, and doesn't need it.
 
-use crate::car::except;
 use crate::catalog::{self, Standout};
 use crate::game::Game;
 use crate::kits::TRACKER_SLOT;
@@ -81,6 +80,13 @@ fn describe_item(game: &Game<'_>, item: u32) -> Result<String> {
         hash_with_label(slot),
         hash_with_label(category),
     ))
+}
+
+/// The parts in `these` and not in `those`, in order.
+pub fn except(these: &[u32], those: &[u32]) -> Vec<u32> {
+    let mut left = these.to_vec();
+    left.retain(|part| !those.contains(part));
+    left
 }
 
 fn join_hashes(hashes: &[u32]) -> String {

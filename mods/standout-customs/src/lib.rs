@@ -16,15 +16,9 @@ mod standouts_file;
 
 // The debug tools and what only they use.
 #[cfg(feature = "debug-tools")]
-mod car;
-#[cfg(feature = "debug-tools")]
 mod dump;
-#[cfg(all(test, feature = "debug-tools"))]
-mod fake_car;
 #[cfg(feature = "debug-tools")]
 mod game;
-#[cfg(feature = "debug-tools")]
-mod menu;
 #[cfg(feature = "debug-tools")]
 mod names;
 #[cfg(feature = "debug-tools")]
@@ -94,7 +88,7 @@ impl KeyboardPlugin for StandoutCustoms {
     }
 }
 
-/// The tools' menu and messages.
+/// The tools' messages.
 #[cfg(feature = "debug-tools")]
 impl HudPlugin for StandoutCustoms {
     fn hud(&mut self, hud: &mut Hud<'_>) {

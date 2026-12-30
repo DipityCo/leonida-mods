@@ -1,8 +1,8 @@
 //! The standouts file the game's tables give: each look's parts and its car's
 //! shop from the game, the rest from the file in use.
 
-use crate::car::except;
 use crate::catalog::Standout;
+use crate::report::except;
 use crate::standouts_file::{check, to_toml};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;

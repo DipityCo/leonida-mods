@@ -100,22 +100,4 @@ impl<'tick> Game<'tick> {
         self.natives
             .call(ITEMDATABASE::_ITEMDATABASE_IS_ITEM_BLOCKED, item)
     }
-
-    // --- The rest change the vehicle. Only the preset menu uses them. ---
-
-    /// VISE's trainer uses this native for its "factory versions" menu.
-    pub fn apply_preset(&self, vehicle: NativeHandle, preset: u32) -> Result<()> {
-        self.natives
-            .call(VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH, (vehicle, preset))
-    }
-
-    pub fn add_mod(&self, vehicle: NativeHandle, item: u32) -> Result<()> {
-        self.natives
-            .call(VEHICLE::_ADD_MOD_ITEM_TO_VEHICLE, (vehicle, item))
-    }
-
-    pub fn remove_mod(&self, vehicle: NativeHandle, item: u32) -> Result<()> {
-        self.natives
-            .call(VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE, (vehicle, item))
-    }
 }
