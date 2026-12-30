@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2](https://github.com/DipityCo/leonida-mods/compare/standout-customs-v0.1.1...standout-customs-v0.1.2) - 2026-12-30
+
+### Added
+
+- *(vise)* add signatures for a vehicle's loose props and tags
+- *(vise)* add a stand-in for the game, to test code that calls natives
+- *(vise)* [**breaking**] let a tick return an error, which stops the plugin
+- *(vise)* [**breaking**] have natives return an Option for a missing handle
+- *(vise)* name the native in the errors of its calls
+
+### Fixed
+
+- *(standout-customs)* let standouts into mod shops, and keep them whole there
+- *(standout-customs)* show a look's loose props, and take them off with it
+
+### Other
+
+- *(standout-customs)* remove the preset menu from the debug tools
+- *(standout-customs)* use vise's own error handling and missing handles
+- *(vise)* say when a keyboard plugin gets no keys
+- *(vise)* [**breaking**] remove the native tracer
+
 ## [0.1.1](https://github.com/DipityCo/leonida-mods/compare/standout-customs-v0.1.0...standout-customs-v0.1.1) - 2026-12-28
 
 ### Fixed
