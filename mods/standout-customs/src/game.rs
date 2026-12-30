@@ -16,16 +16,6 @@ impl<'tick> Game<'tick> {
         Self { natives }
     }
 
-    pub fn player_ped(&self) -> Result<NativeHandle> {
-        self.natives.call(PLAYER::PLAYER_PED_ID, ())
-    }
-
-    /// The vehicle `ped` is in.
-    pub fn vehicle_ped_is_using(&self, ped: NativeHandle) -> Result<NativeHandle> {
-        self.natives
-            .call(PED::GET_VEHICLE_PED_IS_USING, (ped, false))
-    }
-
     pub fn exists(&self, entity: NativeHandle) -> Result<bool> {
         self.natives.call(ENTITY::DOES_ENTITY_EXIST, entity)
     }
@@ -37,11 +27,16 @@ impl<'tick> Game<'tick> {
 
     /// The vehicle the player is in.
     pub fn players_vehicle(&self) -> Result<NativeHandle> {
-        let vehicle = self.vehicle_ped_is_using(self.player_ped()?)?;
-        if !vehicle.is_valid() || !self.exists(vehicle)? {
-            return Err(Error::msg("not in a vehicle"));
+        let vehicle = match self.natives.call(PLAYER::PLAYER_PED_ID, ())? {
+            Some(player) => self
+                .natives
+                .call(PED::GET_VEHICLE_PED_IS_USING, (player, false))?,
+            None => None,
+        };
+        match vehicle {
+            Some(vehicle) if self.exists(vehicle)? => Ok(vehicle),
+            _ => Err(Error::msg("not in a vehicle")),
         }
-        Ok(vehicle)
     }
 
     /// The list `native` answers for `vehicle`.
