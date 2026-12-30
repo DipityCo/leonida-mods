@@ -15,6 +15,11 @@ This needs `cargo-xwin` and the VISE submodule; see the [main README](../../READ
 
 Add `--features debug-tools` for the **testing build**. It counts every standout as discovered, has the [debug tools](#debug-tools) below, and keeps its files in `<game>/standout-customs/`.
 
+Two things only work on game build 1.0.2.1:
+
+- `src/shop.rs` hooks two natives. On any other build, shops still turn some standouts away, and the parts their repair takes off don't go back on.
+- `src/props.rs` changes one flag in the game's memory. On any other build, loose props that are gone, such as the Gravekeeper's skull, may not come back while you look through kits.
+
 [release-plz](https://release-plz.dev) handles releases. Once `main` has a `feat` or `fix` commit, it opens a pull request with the next version and changelog, written from the commit messages. Merge it, and GitHub puts a zip with the normal build in a draft release for you to publish.
 
 ## How it works

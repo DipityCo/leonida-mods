@@ -10,6 +10,7 @@
 
 mod catalog;
 mod kits;
+mod look;
 mod props;
 mod shop;
 #[cfg(any(test, feature = "debug-tools"))]
@@ -58,6 +59,7 @@ impl Plugin for StandoutCustoms {
             log::warn!("TESTING BUILD: every standout counts as discovered");
         }
         kits::start(host);
+        shop::start(host);
         log::info!("loaded: {} standouts", catalog::standouts().len());
         Ok(Self::default())
     }

@@ -14,6 +14,11 @@ const INDEX: u64 = 0x9c;
 /// In its props.
 const FLAGS: u64 = 0x4a9;
 const NO_NEW_ONES: u8 = 0x80;
+const PLACES: u64 = 0x60;
+const PLACE_SIZE: u64 = 0x70;
+/// In a place: its prop set, 0 if it has none, and the part that came with it.
+const PROP_SET: u64 = 0x20;
+const PART: u64 = 0x40;
 
 /// Has the game put the props on `car` that come with its parts.
 pub fn allow(natives: NativeInvoker<'_>, car: NativeHandle) -> vise::Result<()> {
@@ -28,6 +33,18 @@ pub fn allow(natives: NativeInvoker<'_>, car: NativeHandle) -> vise::Result<()> 
         unsafe { flags.write_volatile(flags.read_volatile() & !NO_NEW_ONES) };
     }
     Ok(())
+}
+
+/// Whether `car` still has the props that came with `part`.
+pub fn has_those_of(host: Host, car: NativeHandle, part: u32) -> bool {
+    let Some(props) = props_of(host, car) else {
+        return false;
+    };
+    // SAFETY: as above; there are always 8 places.
+    let read = |at: u64| unsafe { (at as *const u32).read_volatile() };
+    (0..8)
+        .map(|place| props + PLACES + place * PLACE_SIZE)
+        .any(|place| read(place + PROP_SET) != 0 && read(place + PART) == part)
 }
 
 /// Where the game keeps the car's props; `None` if it has no room for any, or the

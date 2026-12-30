@@ -2,6 +2,8 @@
 
 This mod sells the looks of GTA VI's standout vehicles at mod shops. Once you've discovered a standout, you can buy its look as a Full Kit for any vehicle of the same model. It's made to feel like part of the base game: looks are sold in the shop's own menu, at the game's own prices, and nothing is unlocked early.
 
+Mod shops turn some vehicles with a standout's look away, and their repair takes parts of the look off. With this mod they let you in, and the parts go back on.
+
 It covers 191 of the game's 281 standouts; the rest are mostly boats, aircraft and cars that no mod shop specializes in.
 
 ## What you need

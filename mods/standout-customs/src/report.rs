@@ -9,7 +9,7 @@ use crate::game::Game;
 use crate::kits::TRACKER_SLOT;
 use crate::names::hash_with_label;
 use std::fmt::Write;
-use vise::{NativeHandle, Result, joaat};
+use vise::{NativeHandle, Result};
 
 pub struct Report {
     pub text: String,
@@ -182,13 +182,14 @@ fn compare(game: &Game<'_>, vehicle: NativeHandle) -> Result<Option<Closest>> {
 }
 
 fn standouts_of(vehicle_item: u32) -> Vec<&'static Standout> {
-    let of_car = |s: &&Standout| joaat(&format!("{}_base_spec", s.model)) == vehicle_item;
-    catalog::standouts().iter().filter(of_car).collect()
+    let all = catalog::standouts().iter();
+    all.filter(|s| s.is_of(vehicle_item)).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vise::joaat;
 
     #[test]
     fn a_look_missing_parts_is_still_the_closest() {
