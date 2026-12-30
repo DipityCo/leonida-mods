@@ -10,9 +10,9 @@ use std::marker::PhantomData;
 #[cfg(doc)]
 use crate::{HandlerFn, HookedCall, Native, NativeInvoker};
 
-/// Marks a [`Native`] whose signature is not known. It can be traced, but
-/// not hooked or called until it is given one with
-/// [`Native::with_signature`]; [`NativeInvoker::call_untyped`] calls it anyway.
+/// Marks a [`Native`] whose signature is not known. It can't be hooked
+/// or called until it is given one with [`Native::with_signature`];
+/// [`NativeInvoker::call_untyped`] calls it anyway.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Untyped {}
 
@@ -46,8 +46,8 @@ pub trait Signature: sealed::Sealed + Copy + 'static {
 
 /// The type of one parameter in a [`Signature`].
 ///
-/// Plain values (`u32`, `i32`, `u64`, `f32`, `bool`, [`NativeHandle`]) stand
-/// for themselves. A pointer's type only names it, and callers and hooks have
+/// Plain values (`u32`, `i32`, `u64`, `f32`, `bool`, [`NativeHandle`] or an
+/// `Option` of one) stand for themselves. A pointer's type only names it, and callers and hooks have
 /// one each that can't outlive what it points at:
 ///
 /// | parameter | a caller passes | a hook is given |
@@ -82,7 +82,7 @@ macro_rules! plain_params {
     )*};
 }
 
-plain_params!(u32, i32, u64, f32, bool, NativeHandle);
+plain_params!(u32, i32, u64, f32, bool, NativeHandle, Option<NativeHandle>);
 
 /// A pointer the native reads a `T` from. Callers pass `&T`; `In<CStr>` is
 /// text, passed as a `&CStr`, and [`In<Array>`](crate::rage::Array) one of the

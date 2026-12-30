@@ -43,8 +43,13 @@ pub trait Plugin: Sized + Send + 'static {
 
     /// Called every script tick. `natives` calls natives, until this returns;
     /// `dt_seconds` is the time since the last tick.
-    fn tick(&mut self, natives: NativeInvoker<'_>, dt_seconds: f64) {
+    ///
+    /// Returning an error stops the plugin: the error is logged, and of its
+    /// callbacks only [`shutdown`](Self::shutdown) is called again. Its hooks
+    /// keep running.
+    fn tick(&mut self, natives: NativeInvoker<'_>, dt_seconds: f64) -> Result<()> {
         let _ = (natives, dt_seconds);
+        Ok(())
     }
 
     /// Called once before the plugin is unloaded. The plugin is dropped after.
@@ -57,6 +62,9 @@ pub trait Plugin: Sized + Send + 'static {
 /// [`Capability::Keyboard`]; without it, a warning is logged and the plugin
 /// runs without keys. Implementing this is all it takes: [`plugin!`](crate::plugin!)
 /// sees it.
+///
+/// With frame generation, VISE only has keys while some plugin draws, as a
+/// [`HudPlugin`] does.
 pub trait KeyboardPlugin: Plugin {
     /// Called for each key press and release in the game window, in order,
     /// on the window thread, or at the start of the next tick if the plugin
@@ -178,6 +186,8 @@ struct State<T> {
     key: sys::vise_handle_t,
     hud: sys::vise_handle_t,
     panics: PanicLog,
+    /// [`Plugin::tick`] returned an error.
+    stopped: bool,
 }
 
 /// Different panics told apart; any more are counted together.
@@ -328,6 +338,7 @@ fn start<T: Plugin>(slot: &'static Slot<T>, host: Host) -> Result<()> {
         key: sys::vise_handle_t::default(),
         hud: sys::vise_handle_t::default(),
         panics: PanicLog::default(),
+        stopped: false,
     });
 
     // What VISE passes each trampoline: `slot`, which is 'static, so it never
@@ -468,15 +479,28 @@ unsafe extern "C" fn tick_trampoline<T: Plugin>(user: *mut c_void, dt_seconds: f
     // SAFETY: `user` is the `&'static Slot<T>` registered in `init`.
     let slot = unsafe { &*user.cast::<Slot<T>>() };
     let mut guard = slot.lock();
-    let Some(state) = guard.as_mut() else { return };
+    let Some(state) = running(&mut guard) else {
+        return;
+    };
     deliver_pending_keys(slot, state);
     let host = state.host;
     // SAFETY: VISE calls this in its tick, on the script thread, and the
     // plugin can't keep the `NativeInvoker` beyond its own `tick`.
     let natives = unsafe { NativeInvoker::new_unchecked(host) };
-    if let Err(panic) = catch_unwind(AssertUnwindSafe(|| state.plugin.tick(natives, dt_seconds))) {
-        state.panics.log(host, "tick", &*panic);
+    match catch_unwind(AssertUnwindSafe(|| state.plugin.tick(natives, dt_seconds))) {
+        Ok(Ok(())) => {}
+        Ok(Err(err)) => {
+            host.log(LogLevel::Error, format_args!("stopped: {err}"));
+            state.stopped = true;
+            slot.hud_cache().clear();
+        }
+        Err(panic) => state.panics.log(host, "tick", &*panic),
     }
+}
+
+/// The plugin, unless it has stopped or was shut down.
+fn running<T>(state: &mut Option<State<T>>) -> Option<&mut State<T>> {
+    state.as_mut().filter(|state| !state.stopped)
 }
 
 fn deliver_pending_keys<T: Plugin>(slot: &Slot<T>, state: &mut State<T>) {
@@ -520,7 +544,9 @@ unsafe extern "C" fn key_trampoline<T: Plugin>(
             return;
         }
     };
-    let Some(state) = guard.as_mut() else { return };
+    let Some(state) = running(&mut guard) else {
+        return;
+    };
     deliver_pending_keys(slot, state);
     deliver_key(slot, state, event);
 }
@@ -545,7 +571,7 @@ unsafe extern "C" fn hud_trampoline<T: Plugin>(
         Err(TryLockError::WouldBlock) => None,
     };
     if let Some(mut guard) = guard {
-        let Some(state) = guard.as_mut() else {
+        let Some(state) = running(&mut guard) else {
             return;
         };
         let mut cmds = Vec::new();
@@ -556,7 +582,7 @@ unsafe extern "C" fn hud_trampoline<T: Plugin>(
             state.panics.log(state.host, "hud", &*panic);
             cmds.clear();
         }
-        drop(guard);
+        // While the plugin is held: stopping it clears this.
         *slot.hud_cache() = cmds;
     }
     hud::replay(api, &slot.hud_cache());

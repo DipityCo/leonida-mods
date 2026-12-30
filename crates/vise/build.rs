@@ -35,6 +35,8 @@ const SIGNATURES: &str = "natives/signatures.txt";
 /// The types a signature may use for anything: a parameter, the result, or
 /// what an `In<>` or `Out<>` points at.
 const VALUES: [&str; 6] = ["NativeHandle", "u32", "i32", "u64", "f32", "bool"];
+/// Only for a parameter or the result: in memory the game has no such type.
+const MAYBE_HANDLE: &str = "Option<NativeHandle>";
 
 /// A native's entry in `signatures.txt`.
 struct Signature {
@@ -139,7 +141,7 @@ fn known_type(ty: &str, parameter: bool) -> Result<&str, String> {
         Some(target) => VALUES.contains(&target),
         None => false,
     };
-    if VALUES.contains(&ty) || (parameter && pointer) {
+    if VALUES.contains(&ty) || ty == MAYBE_HANDLE || (parameter && pointer) {
         Ok(ty)
     } else {
         Err(format!("unexpected type {ty:?} here"))

@@ -71,7 +71,7 @@ impl Plugin for StandoutCustoms {
     }
 
     #[cfg_attr(not(feature = "debug-tools"), allow(unused_variables))]
-    fn tick(&mut self, natives: NativeInvoker<'_>, dt_seconds: f64) {
+    fn tick(&mut self, natives: NativeInvoker<'_>, dt_seconds: f64) -> vise::Result<()> {
         #[cfg(feature = "debug-tools")]
         {
             self.tools.tick(natives, dt_seconds);
@@ -80,7 +80,9 @@ impl Plugin for StandoutCustoms {
                 self.kits = kits::Kits::default();
             }
         }
-        self.kits.tick(natives);
+        self.kits
+            .tick(natives)
+            .map_err(|why| why.context("standouts can't be sold"))
     }
 }
 

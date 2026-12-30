@@ -34,8 +34,6 @@ pub struct Kits {
     done: Vec<u32>,
     /// The presets of those the log has as not discovered yet.
     told: Vec<u32>,
-    /// Whether VISE or the game can't do it at all.
-    off: bool,
 }
 
 /// Has VISE tell of cars at a Customs, as the plugin loads.
@@ -46,11 +44,9 @@ pub fn start(host: Host) {
 }
 
 impl Kits {
-    pub fn tick(&mut self, natives: NativeInvoker<'_>) {
+    /// Fails if VISE or the game can't do it at all.
+    pub fn tick(&mut self, natives: NativeInvoker<'_>) -> vise::Result<()> {
         for event in VISITS.drain() {
-            if self.off {
-                return;
-            }
             let visit = match event.parse() {
                 Ok(visit) => visit,
                 Err(why) => {
@@ -58,11 +54,9 @@ impl Kits {
                     continue;
                 }
             };
-            if let Err(why) = self.sell(natives, &visit) {
-                log::error!("standouts can't be sold: {why}");
-                self.off = true;
-            }
+            self.sell(natives, &visit)?;
         }
+        Ok(())
     }
 
     fn sell(&mut self, natives: NativeInvoker<'_>, visit: &VehicleShopVisit) -> vise::Result<()> {
@@ -92,9 +86,7 @@ impl Kits {
                 // Tried again at the next event: there is one a second while
                 // the shop asks for the car's parts.
                 Err(VehicleKitError::NotReady) => return Ok(()),
-                Err(VehicleKitError::Call(why)) => {
-                    return Err(why.context("VISE::_VEHICLE_KIT_ADD"));
-                }
+                Err(VehicleKitError::Call(why)) => return Err(why),
                 Err(why) => log::warn!("{name} is NOT on sale: {why}"),
             }
             self.done.push(standout.preset);
@@ -110,12 +102,9 @@ fn sells(visit: &VehicleShopVisit, standout: &Standout) -> bool {
 
 /// The parts of `standout` that its kit holds: all but the tracker.
 fn parts_to_sell(natives: NativeInvoker<'_>, standout: &Standout) -> vise::Result<Vec<u32>> {
-    let slot_of = VEHICLE::_GET_VEHICLE_MOD_ITEM_SLOT;
     let mut parts = Vec::with_capacity(standout.parts.len());
     for part in standout.parts.iter() {
-        let slot = natives
-            .call(slot_of, part)
-            .map_err(|why| why.context(slot_of.name()))?;
+        let slot = natives.call(VEHICLE::_GET_VEHICLE_MOD_ITEM_SLOT, part)?;
         if slot != TRACKER_SLOT {
             parts.push(part);
         }
@@ -126,9 +115,7 @@ fn parts_to_sell(natives: NativeInvoker<'_>, standout: &Standout) -> vise::Resul
 /// Whether the compendium of the save being played has the standout of `kit`.
 fn discovered(natives: NativeInvoker<'_>, kit: u32) -> vise::Result<bool> {
     let has = PLAYER::_GET_HAS_PLAYER_DISCOVERED_CHARACTER_NAME_SP;
-    natives
-        .call(has, (STORY_PLAYER, VEHICLES, kit))
-        .map_err(|why| why.context(has.name()))
+    natives.call(has, (STORY_PLAYER, VEHICLES, kit))
 }
 
 /// The id of a standout's kit: our own, and the same every time, as a kit VISE

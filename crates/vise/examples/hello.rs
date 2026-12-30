@@ -18,12 +18,13 @@ impl Plugin for Hello {
         Ok(Hello { elapsed: 0.0 })
     }
 
-    fn tick(&mut self, _: NativeInvoker<'_>, dt_seconds: f64) {
+    fn tick(&mut self, _: NativeInvoker<'_>, dt_seconds: f64) -> vise::Result<()> {
         self.elapsed += dt_seconds;
         if self.elapsed >= 5.0 {
             self.elapsed = 0.0;
             log::info!("Hello is still running");
         }
+        Ok(())
     }
 
     fn shutdown(&mut self, _: Host) {

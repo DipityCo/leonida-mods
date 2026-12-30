@@ -9,8 +9,8 @@
 //! | on Windows, or Linux with Wine or Proton | `x86_64-pc-windows-*` | the `.dll`, renamed to `.asi` |
 //! | the native Linux build (`libvise_core.so`) | `x86_64-unknown-linux-gnu` | the `.so` |
 //!
-//! VISE 1.1.0's native Linux build has no hooks, and does not offer plugins its
-//! native tracer; [`Host::has_capability`] tells what the host has.
+//! VISE 1.1.0's native Linux build has no hooks; [`Host::has_capability`] tells
+//! what the host has.
 //!
 //! ```no_run
 //! use vise::{Host, Plugin, PluginInfo};
@@ -52,10 +52,11 @@
 //! # const INFO: PluginInfo = PluginInfo::new("Hello", "0.1.0", "me");
 //! # fn init(_: Host) -> vise::Result<Self> { Ok(Hello) }
 //!
-//! fn tick(&mut self, natives: NativeInvoker<'_>, _dt_seconds: f64) {
-//!     if let Ok(ped) = natives.call(PLAYER::PLAYER_PED_ID, ()) {
+//! fn tick(&mut self, natives: NativeInvoker<'_>, _dt_seconds: f64) -> vise::Result<()> {
+//!     if let Some(ped) = natives.call(PLAYER::PLAYER_PED_ID, ())? {
 //!         // `ped` is the player's `NativeHandle`.
 //!     }
+//!     Ok(())
 //! }
 //! # }
 //! ```
@@ -72,6 +73,11 @@
 //! | [`HudPlugin::hud`] | [`Hud`] | none |
 //!
 //! [`NativeInvoker`] has an example of a key press that a tick acts on.
+//!
+//! # Testing
+//!
+//! With the `testing` feature, [`testing::FakeGame`] stands in for the game, so
+//! that `cargo test` can run code that calls natives.
 //!
 //! # What is wrapped
 //!
@@ -92,8 +98,7 @@
 //! - Full Kits of a mod's own at the game's vehicle mod shops
 //!   ([`NativeInvoker::add_vehicle_kit`]);
 //! - VISE's events ([`Host::subscribe`]), one of them for a vehicle at such a
-//!   shop ([`VehicleShopVisit`]);
-//! - VISE's live native tracer ([`tracer::NativeTracer`]).
+//!   shop ([`VehicleShopVisit`]).
 //!
 //! Game knowledge, reverse-engineered rather than part of VISE's plugin
 //! interface, and tied to a game build:
@@ -131,8 +136,9 @@ mod plugin;
 pub mod rage;
 mod shared;
 mod signature;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 mod text_label;
-pub mod tracer;
 mod vehicle_shop;
 
 pub use error::{Error, Result};
