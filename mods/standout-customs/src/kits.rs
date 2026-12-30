@@ -10,6 +10,7 @@
 //! stat `kitcollected` won't do: some standouts have none.
 
 use crate::catalog::{self, Standout};
+use crate::shop::Shop;
 use vise::natives::{PLAYER, VEHICLE};
 use vise::{EventInbox, Host, NativeInvoker, VehicleKit, VehicleKitError, VehicleShopVisit, joaat};
 
@@ -19,6 +20,14 @@ const VEHICLES: i32 = 3;
 
 /// `joaat("tracker")`: the tracker is no part of a look, so kits leave it out.
 pub const TRACKER_SLOT: u32 = 0x8c57_0222;
+
+/// The slots for loose props, each with the game's own part for none. A kit
+/// leaves a slot alone that it has no part for, and with it what is in there.
+const NO_PROPS: [(u32, u32); 3] = [
+    (joaat("propset_exterior"), 0x5eca_4156),
+    (joaat("cargo"), 0x8f04_67fe),
+    (joaat("propset_interior"), 0xf3fb_68e3),
+];
 
 /// What the shop says of every standout.
 const DESCRIPTION: &str = "A part-for-part replica of a one-of-a-kind ride seen around Leonida.";
@@ -45,7 +54,7 @@ pub fn start(host: Host) {
 
 impl Kits {
     /// Fails if VISE or the game can't do it at all.
-    pub fn tick(&mut self, natives: NativeInvoker<'_>) -> vise::Result<()> {
+    pub fn tick(&mut self, natives: NativeInvoker<'_>, shop: &mut Shop) -> vise::Result<()> {
         for event in VISITS.drain() {
             let visit = match event.parse() {
                 Ok(visit) => visit,
@@ -54,6 +63,9 @@ impl Kits {
                     continue;
                 }
             };
+            if catalog::standouts().iter().any(|s| sells(&visit, s)) {
+                shop.visit();
+            }
             self.sell(natives, &visit)?;
         }
         Ok(())
@@ -100,15 +112,19 @@ fn sells(visit: &VehicleShopVisit, standout: &Standout) -> bool {
     visit.is_vehicle(standout.model) && visit.shop_types.contains(&standout.shop)
 }
 
-/// The parts of `standout` that its kit holds: all but the tracker.
+/// The parts of `standout` that its kit holds: all but the tracker, and one for
+/// no loose props wherever it has none.
 fn parts_to_sell(natives: NativeInvoker<'_>, standout: &Standout) -> vise::Result<Vec<u32>> {
-    let mut parts = Vec::with_capacity(standout.parts.len());
+    let mut parts = Vec::with_capacity(standout.parts.len() + NO_PROPS.len());
+    let mut no_props = NO_PROPS.to_vec();
     for part in standout.parts.iter() {
         let slot = natives.call(VEHICLE::_GET_VEHICLE_MOD_ITEM_SLOT, part)?;
         if slot != TRACKER_SLOT {
             parts.push(part);
         }
+        no_props.retain(|&(props, _)| props != slot);
     }
+    parts.extend(no_props.iter().map(|&(_, none)| none));
     Ok(parts)
 }
 
@@ -127,6 +143,7 @@ fn kit_id(standout: &Standout) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vise::testing::FakeGame;
 
     #[test]
     fn the_tracker_slot_is_its_name() {
@@ -151,6 +168,32 @@ mod tests {
         // None at another shop, or for a car without any.
         assert!(names("emerus", &[10, 11, 16]).is_empty());
         assert!(names("nothing", &[2, 11, 16]).is_empty());
+    }
+
+    #[test]
+    fn a_kit_takes_off_the_props_its_look_has_none_of() {
+        let [exterior, cargo, interior] = NO_PROPS;
+        let look = &catalog::standouts()[0];
+        let own: Vec<u32> = look.parts.iter().collect();
+
+        let game = FakeGame::new();
+        let mut parts = own.clone();
+        parts.extend([exterior.1, cargo.1, interior.1]);
+        assert_eq!(parts_to_sell(game.natives(), look), Ok(parts));
+
+        // Its first part is a tracker now, and its second one has props outside.
+        let (tracker, skull) = (own[0], own[1]);
+        game.on(
+            VEHICLE::_GET_VEHICLE_MOD_ITEM_SLOT,
+            move |(part,)| match part {
+                _ if part == tracker => TRACKER_SLOT,
+                _ if part == skull => exterior.0,
+                _ => 0,
+            },
+        );
+        let mut parts = own[1..].to_vec();
+        parts.extend([cargo.1, interior.1]);
+        assert_eq!(parts_to_sell(game.natives(), look), Ok(parts));
     }
 
     #[test]

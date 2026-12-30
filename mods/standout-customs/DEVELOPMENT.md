@@ -15,6 +15,11 @@ This needs `cargo-xwin` and the VISE submodule; see the [main README](../../READ
 
 Add `--features debug-tools` for the **testing build**. It counts every standout as discovered, has the [debug tools](#debug-tools) below, and keeps its files in `<game>/standout-customs/`.
 
+Two things only work on game build 1.0.2.1:
+
+- `src/shop.rs` hooks two natives. On any other build, shops still turn some standouts away, and the parts their repair takes off don't go back on.
+- `src/props.rs` changes one flag in the game's memory. On any other build, loose props that are gone, such as the Gravekeeper's skull, may not come back while you look through kits.
+
 [release-plz](https://release-plz.dev) handles releases. Once `main` has a `feat` or `fix` commit, it opens a pull request with the next version and changelog, written from the commit messages. Merge it, and GitHub puts a zip with the normal build in a draft release for you to publish.
 
 ## How it works
@@ -27,7 +32,7 @@ Add `--features debug-tools` for the **testing build**. It counts every standout
 
 A few things to know:
 
-- A kit has all of the look's parts, even the ones a stock car has. That way it looks right on a car that has another kit. Only the tracker is left out.
+- A kit has all of the look's parts, even the ones a stock car has. That way it looks right on a car that has another kit. Only the tracker is left out. A look without loose props gets the game's own parts for none, so that those of another look come off.
 - The mod unlocks no parts. A kit with a locked part is added, but the shop says "Sold Out".
 - The game takes some parts off again when the car leaves the shop or a save is loaded. A kit with one of those isn't shown as applied later. Which parts can be left out is still open; see [Car report](#car-report).
 - VISE can't remove a kit once it's added. If you load a save from before a standout was discovered, its kit is still for sale until you restart the game.
@@ -45,7 +50,7 @@ Three files are named `standouts.toml`. They have the same format, explained at 
 
 With the testing build:
 
-1. Write the standout's block in the test list. For now, `shop` can be any shop and `parts` any one part. The preset menu shows the hashes for `preset`. `kit` needs the preset's name in the game's files, which these tools don't show.
+1. Write the standout's block in the test list. For now, `shop` can be any shop and `parts` any one part. VISE's own menu shows the hashes for `preset`: under **Vehicle Spawner → Live Preset Catalog**, scan your current vehicle, and pick one to put it on the car. `kit` needs the preset's name in the game's files, which these tools don't show.
 2. Press **Ctrl+Shift+L** to load the test list, then **Ctrl+Shift+J** to dump. Once a message says it's done, the dumped list has the real shop and parts.
 3. Copy the dumped list over the test list, press **Ctrl+Shift+L** and try the kit at its shop. If the shop still shows the old one, leave, get out of the car and back in.
 4. To build it in, copy the dumped list over the built-in list and run `cargo test -p standout-customs`, which checks every block.
@@ -58,12 +63,11 @@ With the testing build:
 
 Only the testing build has these.
 
-| Key | Tool | Changes the car |
-|---|---|---|
-| Ctrl+Shift+L | Load the test list again | no |
-| Ctrl+Shift+J | Dump | no |
-| Ctrl+Shift+D | Car report | no |
-| Ctrl+Shift+M | Preset menu | yes |
+| Key | Tool |
+|---|---|
+| Ctrl+Shift+L | Load the test list again |
+| Ctrl+Shift+J | Dump |
+| Ctrl+Shift+D | Car report |
 
 ### Dump
 
@@ -83,12 +87,8 @@ Saves what the game says about the car you're in to `<game>/standout-customs/car
 
 Use it to find the parts a kit can do without:
 
-1. Put a look on the car with its kit or the preset menu.
+1. Put a look on the car with its kit or VISE's menu.
 2. Leave the shop, drive a bit and make a report. Then save, load and make another.
 3. Look for the parts the car `lacks` in either one: the game took those off. Remove them from the look's block in the test list, press **Ctrl+Shift+L** and buy the kit again. Check that it stays applied and still looks right.
 
 To leave them out for good, skip their slots in `src/kits.rs`, as it does for the tracker. Removing them from the built-in list doesn't last, because the next dump puts them back.
-
-### Preset menu
-
-Lists every preset the game has for the car you're in. **Enter** puts the selected one on the car or takes it off again, and **Backspace** goes back to the parts the car had. Closing the menu keeps what's on the car.

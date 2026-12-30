@@ -2,6 +2,8 @@
 //! turns this crate's `standouts.toml` into [`BUILT_IN`], so the default build
 //! reads no file. `debug-tools` builds add the player's (`standouts_file`).
 
+use vise::joaat;
+
 include!(concat!(env!("OUT_DIR"), "/standouts.rs"));
 
 /// A standout sold as a Full Kit; see the top of `standouts.toml`.
@@ -81,6 +83,11 @@ impl Standout {
     /// Emerus").
     pub fn display_name(&self) -> String {
         format!("{} {}", self.name, self.car)
+    }
+
+    /// Whether it is of the model whose own item is `vehicle_item`.
+    pub fn is_of(&self, vehicle_item: u32) -> bool {
+        joaat(&format!("{}_base_spec", self.model)) == vehicle_item
     }
 }
 

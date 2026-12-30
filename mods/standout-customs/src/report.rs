@@ -4,13 +4,12 @@
 //! some parts off again once the car leaves the shop or a save is loaded; a kit
 //! with one of those is not shown as applied, and doesn't need it.
 
-use crate::car::except;
 use crate::catalog::{self, Standout};
 use crate::game::Game;
 use crate::kits::TRACKER_SLOT;
 use crate::names::hash_with_label;
 use std::fmt::Write;
-use vise::{NativeHandle, Result, joaat};
+use vise::{NativeHandle, Result};
 
 pub struct Report {
     pub text: String,
@@ -81,6 +80,13 @@ fn describe_item(game: &Game<'_>, item: u32) -> Result<String> {
         hash_with_label(slot),
         hash_with_label(category),
     ))
+}
+
+/// The parts in `these` and not in `those`, in order.
+pub fn except(these: &[u32], those: &[u32]) -> Vec<u32> {
+    let mut left = these.to_vec();
+    left.retain(|part| !those.contains(part));
+    left
 }
 
 fn join_hashes(hashes: &[u32]) -> String {
@@ -176,13 +182,14 @@ fn compare(game: &Game<'_>, vehicle: NativeHandle) -> Result<Option<Closest>> {
 }
 
 fn standouts_of(vehicle_item: u32) -> Vec<&'static Standout> {
-    let of_car = |s: &&Standout| joaat(&format!("{}_base_spec", s.model)) == vehicle_item;
-    catalog::standouts().iter().filter(of_car).collect()
+    let all = catalog::standouts().iter();
+    all.filter(|s| s.is_of(vehicle_item)).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vise::joaat;
 
     #[test]
     fn a_look_missing_parts_is_still_the_closest() {

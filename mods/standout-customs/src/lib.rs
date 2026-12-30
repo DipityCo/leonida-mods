@@ -3,28 +3,25 @@
 //!
 //! When a car gets to the Customs that sells its standouts, VISE puts a Full
 //! Kit on sale for each one the player has discovered (see `kits`). The
-//! standouts come from `catalog`.
+//! standouts come from `catalog`. `shop` keeps the car right while it is there.
 //!
 //! The debug tools (the dump that writes the standouts file, and what helps to
 //! check a kit) are in `tools`, built only with the `debug-tools` feature.
 
 mod catalog;
 mod kits;
+mod look;
+mod props;
+mod shop;
 #[cfg(any(test, feature = "debug-tools"))]
 #[cfg_attr(not(feature = "debug-tools"), allow(dead_code))]
 mod standouts_file;
 
 // The debug tools and what only they use.
 #[cfg(feature = "debug-tools")]
-mod car;
-#[cfg(feature = "debug-tools")]
 mod dump;
-#[cfg(all(test, feature = "debug-tools"))]
-mod fake_car;
 #[cfg(feature = "debug-tools")]
 mod game;
-#[cfg(feature = "debug-tools")]
-mod menu;
 #[cfg(feature = "debug-tools")]
 mod names;
 #[cfg(feature = "debug-tools")]
@@ -39,6 +36,7 @@ use vise::{Hud, HudPlugin, KeyEvent, KeyboardPlugin};
 #[derive(Debug, Default)]
 pub struct StandoutCustoms {
     kits: kits::Kits,
+    shop: shop::Shop,
     #[cfg(feature = "debug-tools")]
     tools: tools::Tools,
 }
@@ -61,6 +59,7 @@ impl Plugin for StandoutCustoms {
             log::warn!("TESTING BUILD: every standout counts as discovered");
         }
         kits::start(host);
+        shop::start(host);
         log::info!("loaded: {} standouts", catalog::standouts().len());
         Ok(Self::default())
     }
@@ -80,8 +79,9 @@ impl Plugin for StandoutCustoms {
                 self.kits = kits::Kits::default();
             }
         }
+        self.shop.tick(natives)?;
         self.kits
-            .tick(natives)
+            .tick(natives, &mut self.shop)
             .map_err(|why| why.context("standouts can't be sold"))
     }
 }
@@ -94,7 +94,7 @@ impl KeyboardPlugin for StandoutCustoms {
     }
 }
 
-/// The tools' menu and messages.
+/// The tools' messages.
 #[cfg(feature = "debug-tools")]
 impl HudPlugin for StandoutCustoms {
     fn hud(&mut self, hud: &mut Hud<'_>) {

@@ -41,6 +41,13 @@ PLAYER::_GET_HAS_PLAYER_DISCOVERED_CHARACTER_NAME_SP(player: i32, kind: i32, nam
 /// The player's ped.
 PLAYER::PLAYER_PED_ID() -> Option<NativeHandle>
 
+/// Puts loose things on a vehicle, such as a load, in place of those this
+/// native put there before. 0 takes them off.
+PROPSET::_ADD_PROP_SET_FOR_VEHICLE(vehicle: NativeHandle, prop_set: u32)
+/// How many the vehicle has room for. 0 if it never had any: the game then
+/// leaves out those of parts fitted to it.
+PROPSET::_GET_NUM_VEHICLE_PROP_SETS(vehicle: NativeHandle) -> i32
+
 STATS::STAT_ID_IS_VALID(stat: In<StatId>) -> bool
 /// False if there is no such stat; the value goes in the low byte of `out`.
 STATS::STAT_ID_GET_BOOL(stat: In<StatId>, out: Out<u64>) -> bool
@@ -51,6 +58,8 @@ STATS::STAT_ID_GET_INT(stat: In<StatId>, out: Out<i32>) -> bool
 
 VEHICLE::_ADD_MOD_ITEM_TO_VEHICLE(vehicle: NativeHandle, item: u32)
 VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH(vehicle: NativeHandle, preset: u32)
+/// Whether the vehicle has at least one of `tags`, itself or by a part.
+VEHICLE::_DOES_VEHICLE_HAVE_ANY_TAG(vehicle: NativeHandle, tags: In<Array>) -> bool
 /// 0 or `u32::MAX` if the slot is empty.
 VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE(vehicle: NativeHandle, slot: u32) -> u32
 /// The vehicle's own item in the item database.

@@ -1,7 +1,7 @@
 //! The natives the debug tools call from the tick, under shorter names and
 //! with the lists they answer already read.
 
-use vise::natives::{ENTITY, ITEMDATABASE, PED, PLAYER, VEHICLE};
+use vise::natives::{ENTITY, ITEMDATABASE, VEHICLE};
 use vise::rage::{Array, ArrayError, OutArray};
 use vise::{Error, Native, NativeHandle, NativeInvoker, Out, Result};
 
@@ -27,13 +27,7 @@ impl<'tick> Game<'tick> {
 
     /// The vehicle the player is in.
     pub fn players_vehicle(&self) -> Result<NativeHandle> {
-        let vehicle = match self.natives.call(PLAYER::PLAYER_PED_ID, ())? {
-            Some(player) => self
-                .natives
-                .call(PED::GET_VEHICLE_PED_IS_USING, (player, false))?,
-            None => None,
-        };
-        match vehicle {
+        match crate::shop::players_car(self.natives)? {
             Some(vehicle) if self.exists(vehicle)? => Ok(vehicle),
             _ => Err(Error::msg("not in a vehicle")),
         }
@@ -99,23 +93,5 @@ impl<'tick> Game<'tick> {
     pub fn item_blocked(&self, item: u32) -> Result<bool> {
         self.natives
             .call(ITEMDATABASE::_ITEMDATABASE_IS_ITEM_BLOCKED, item)
-    }
-
-    // --- The rest change the vehicle. Only the preset menu uses them. ---
-
-    /// VISE's trainer uses this native for its "factory versions" menu.
-    pub fn apply_preset(&self, vehicle: NativeHandle, preset: u32) -> Result<()> {
-        self.natives
-            .call(VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH, (vehicle, preset))
-    }
-
-    pub fn add_mod(&self, vehicle: NativeHandle, item: u32) -> Result<()> {
-        self.natives
-            .call(VEHICLE::_ADD_MOD_ITEM_TO_VEHICLE, (vehicle, item))
-    }
-
-    pub fn remove_mod(&self, vehicle: NativeHandle, item: u32) -> Result<()> {
-        self.natives
-            .call(VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE, (vehicle, item))
     }
 }
