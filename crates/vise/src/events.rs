@@ -24,10 +24,11 @@ use std::ffi::c_void;
 ///         Ok(Self)
 ///     }
 ///
-///     fn tick(&mut self, _: NativeInvoker<'_>, _: f64) {
+///     fn tick(&mut self, _: NativeInvoker<'_>, _: f64) -> vise::Result<()> {
 ///         for json in SPAWNS.drain() {
 ///             // {"kind":"vehicle","model":"0x…",…}
 ///         }
+///         Ok(())
 ///     }
 /// }
 /// ```

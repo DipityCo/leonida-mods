@@ -69,11 +69,12 @@ use std::marker::PhantomData;
 ///         Ok(Self { asked: false })
 ///     }
 ///
-///     fn tick(&mut self, natives: NativeInvoker<'_>, _: f64) {
+///     fn tick(&mut self, natives: NativeInvoker<'_>, _: f64) -> vise::Result<()> {
 ///         if std::mem::take(&mut self.asked) {
-///             let ped = natives.call(PLAYER::PLAYER_PED_ID, ());
+///             let ped = natives.call(PLAYER::PLAYER_PED_ID, ())?;
 ///             log::info!("the player is {ped:?}");
 ///         }
+///         Ok(())
 ///     }
 /// }
 ///

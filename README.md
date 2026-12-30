@@ -53,12 +53,15 @@ See `crates/vise/examples/hello.rs`.
 Natives can be called only on the game's script thread, during the plugin's tick. `tick` gets a `NativeInvoker`, and native calls are methods on it:
 
 ```rust
-fn tick(&mut self, natives: NativeInvoker<'_>, _: f64) {
-    if let Ok(Some(ped)) = natives.call(PLAYER::PLAYER_PED_ID, ()) {
+fn tick(&mut self, natives: NativeInvoker<'_>, _: f64) -> vise::Result<()> {
+    if let Some(ped) = natives.call(PLAYER::PLAYER_PED_ID, ())? {
         // `ped` is a `NativeHandle`; the arguments and the result have the native's own types.
     }
+    Ok(())
 }
 ```
+
+An error returned from `tick` is logged and stops the mod.
 
 It's the plugin's `Host` with two compile-time rules: it can't be kept after the tick, and it can't be used on another thread. So a native call in the wrong place doesn't compile. A key handler gets only a `Host`: note there what to do, and do it in the next tick (`NativeInvoker`'s docs have an example). A hook doesn't get one either: it runs on the script thread, but VISE accepts native calls only during the tick. Its `HookedCall` runs the game's handlers instead.
 

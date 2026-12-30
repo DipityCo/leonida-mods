@@ -167,11 +167,12 @@ impl Plugin for Counter {
         Ok(Counter { ticks: 0 })
     }
 
-    fn tick(&mut self, natives: NativeInvoker<'_>, dt: f64) {
+    fn tick(&mut self, natives: NativeInvoker<'_>, dt: f64) -> Result<()> {
         self.ticks += 1;
         natives
             .host()
             .log(LogLevel::Info, format_args!("tick {} {dt}", self.ticks));
+        Ok(())
     }
 
     fn shutdown(&mut self, host: Host) {
@@ -246,7 +247,7 @@ impl Plugin for Panicky {
         Ok(Panicky)
     }
 
-    fn tick(&mut self, _: NativeInvoker<'_>, _: f64) {
+    fn tick(&mut self, _: NativeInvoker<'_>, _: f64) -> Result<()> {
         panic!("boom");
     }
 }
@@ -273,6 +274,55 @@ fn tick_panic_is_contained() {
             "Panicky: panic in tick: boom",
             "Panicky: panic in tick: boom (2 times so far)",
             "Panicky: panic in tick: boom (4 times so far)"
+        ]
+    );
+}
+
+struct Failing;
+
+impl Plugin for Failing {
+    const INFO: PluginInfo = PluginInfo::new("Failing", "0", "tests");
+
+    fn init(_: Host) -> Result<Self> {
+        Ok(Failing)
+    }
+
+    fn tick(&mut self, _: NativeInvoker<'_>, _: f64) -> Result<()> {
+        Err(Error::NotFound)
+    }
+
+    fn shutdown(&mut self, host: Host) {
+        host.log(LogLevel::Info, "shutdown");
+    }
+}
+
+impl KeyboardPlugin for Failing {
+    fn key(&mut self, host: Host, _: KeyEvent) {
+        host.log(LogLevel::Info, "key");
+    }
+}
+
+#[test]
+fn an_error_in_a_tick_stops_the_plugin() {
+    static SLOT: Slot<Failing> = crate::__slot!(Failing);
+    let fake = Box::leak(Box::new(FakeHost::default()));
+    let api = fake.table_with_keyboard();
+    let mut info = empty_info();
+
+    // SAFETY: `api` and `info` outlive every call below.
+    assert_eq!(unsafe { init(&SLOT, &api, &mut info) }, sys::VISE_OK);
+    fake.fire_key(u32::from(b'A'), true, 0);
+    fake.fire_tick(0.1);
+    fake.fire_key(u32::from(b'A'), true, 0);
+    fake.fire_tick(0.1);
+    // SAFETY: as above.
+    unsafe { shutdown(&SLOT, &api) };
+    assert_eq!(
+        fake.logs(),
+        [
+            "Failing: key",
+            "Failing: stopped: not_found",
+            "Failing: shutdown"
         ]
     );
 }
