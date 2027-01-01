@@ -22,6 +22,8 @@ Two things only work on game build 1.0.2.1:
 
 [release-plz](https://release-plz.dev) handles releases. Once `main` has a `feat` or `fix` commit, it opens a pull request with the next version and changelog, written from the commit messages. Merge it, and GitHub puts a zip with the normal build in a draft release for you to publish.
 
+To have others test a version first, run the [release candidate workflow](https://github.com/DipityCo/leonida-mods/actions/workflows/release-candidate.yml) on that pull request's branch (`release-plz-…`). It publishes the same zip as a pre-release, `-rc.1`, then `-rc.2` and so on.
+
 ## How it works
 
 1. **At a mod shop:** VISE sends an event (`vise:vehicle_shop`) when the shop's garage door opens for a car. The mod then goes through the standouts that shop can sell for that car.

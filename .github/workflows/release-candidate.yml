@@ -1,0 +1,53 @@
+name: Release candidate
+
+# Started by hand on the release PR's branch. Publishes what that PR would release as a pre-release,
+# e.g. `standout-customs-v0.1.3-rc.1`. release-plz ignores these tags.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  standout-customs:
+    name: standout-customs
+    if: startsWith(github.ref_name, 'release-plz-')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      # The mod logs its version, so a tester's log shows which candidate ran.
+      - id: version
+        run: |
+          next=$(cargo pkgid -p standout-customs)
+          next=${next##*#}
+          rc=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/standout-customs-v$next-rc." \
+            --jq '[.[].ref | split("-rc.")[1] | tonumber] | max + 1')
+          sed -i "s/^version = \"$next\"/version = \"$next-rc.$rc\"/" mods/standout-customs/Cargo.toml
+          echo "version=$next-rc.$rc" >> "$GITHUB_OUTPUT"
+      # Not `--locked`: Cargo.lock still has the version without `-rc`.
+      - run: cargo build --release -p standout-customs
+      - env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tag="standout-customs-v$VERSION"
+          mkdir -p dist/plugins
+          mv target/release/standout_customs.dll dist/plugins/standout_customs.asi
+          cp mods/standout-customs/README.md LICENSE-MIT LICENSE-APACHE dist
+          cd dist
+          7z a "$tag.zip" *
+          gh release create "$tag" "$tag.zip" --prerelease --target "$GITHUB_SHA" \
+            --title "Standout Customs $VERSION" \
+            --notes "For testing. What's new is at the top of the [changelog]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$tag/mods/standout-customs/CHANGELOG.md)."
