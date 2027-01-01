@@ -238,44 +238,96 @@ fn lifecycle() {
     );
 }
 
-struct Panicky;
+/// Panics in the callback it is named after, and logs the others.
+struct Panicky(&'static str);
+
+impl Panicky {
+    fn called(&self, host: Host, callback: &str) {
+        assert_ne!(callback, self.0);
+        host.log(LogLevel::Info, callback);
+    }
+}
+
+static PANICS_IN: Mutex<&str> = Mutex::new("");
 
 impl Plugin for Panicky {
     const INFO: PluginInfo = PluginInfo::new("Panicky", "0", "tests");
 
     fn init(_: Host) -> Result<Self> {
-        Ok(Panicky)
+        Ok(Panicky(*PANICS_IN.lock().unwrap()))
     }
 
-    fn tick(&mut self, _: NativeInvoker<'_>, _: f64) -> Result<()> {
-        panic!("boom");
+    fn tick(&mut self, natives: NativeInvoker<'_>, _: f64) -> Result<()> {
+        self.called(natives.host(), "tick");
+        Ok(())
+    }
+
+    fn shutdown(&mut self, host: Host) {
+        host.log(LogLevel::Info, "shutdown");
+    }
+}
+
+impl KeyboardPlugin for Panicky {
+    fn key(&mut self, host: Host, _: KeyEvent) {
+        self.called(host, "key");
+    }
+}
+
+static PAINTED: Mutex<usize> = Mutex::new(0);
+
+impl HudPlugin for Panicky {
+    fn hud(&mut self, hud: &mut Hud<'_>) {
+        hud.rect(Rect::new(0.0, 0.0, 1.0, 1.0), Color::WHITE);
+        assert_ne!(self.0, "hud");
+        *PAINTED.lock().unwrap() += 1;
     }
 }
 
 #[test]
-fn tick_panic_is_contained() {
+fn a_panic_in_any_callback_stops_the_plugin() {
     static SLOT: Slot<Panicky> = crate::__slot!(Panicky);
-    let fake = Box::leak(Box::new(FakeHost::default()));
-    let api = fake.table();
-    let mut info = empty_info();
+    for (callback, before, frames) in [("key", &[][..], 1), ("tick", &["key"], 1), ("hud", &[], 0)]
+    {
+        *PANICS_IN.lock().unwrap() = callback;
+        *PAINTED.lock().unwrap() = 0;
+        let fake = Box::leak(Box::new(FakeHost::default()));
+        let mut api = fake.table_with_keyboard();
+        api.register_hud = Some(register_hud);
+        api.unregister_hud = Some(unregister_tick);
+        let mut info = empty_info();
+        let calls = Mutex::new(Vec::new());
+        let draw = recording_draw(&calls);
 
-    // SAFETY: `api` and `info` outlive every call below.
-    assert_eq!(unsafe { init(&SLOT, &api, &mut info) }, sys::VISE_OK);
-    for _ in 0..5 {
-        fake.fire_tick(0.1);
+        // SAFETY: `api` and `info` outlive every call below.
+        assert_eq!(unsafe { init(&SLOT, &api, &mut info) }, sys::VISE_OK);
+        for _ in 0..2 {
+            fake.fire_hud(&draw);
+            fake.fire_key(u32::from(b'A'), true, 0);
+            fake.fire_tick(0.1);
+        }
+        {
+            // While a tick holds the plugin, its last frame would be drawn again.
+            let _busy = SLOT.lock();
+            fake.fire_hud(&draw);
+        }
+        // SAFETY: as above.
+        unsafe { shutdown(&SLOT, &api) };
+
+        let logs = fake.logs();
+        let (stopped, others): (Vec<_>, Vec<_>) =
+            logs.iter().partition(|line| line.contains("stopped"));
+        let start = format!("Panicky: stopped: panic in {callback}: ");
+        assert!(
+            stopped.len() == 1 && stopped[0].starts_with(&start),
+            "{logs:?}"
+        );
+        let expected = before.iter().chain(&["shutdown"]);
+        let expected: Vec<_> = expected.map(|line| format!("Panicky: {line}")).collect();
+        assert_eq!(others, expected.iter().collect::<Vec<_>>());
+        assert_eq!(*PAINTED.lock().unwrap(), frames);
+        let drawn = calls.lock().unwrap().len();
+        assert_eq!(drawn, frames, "nothing half drawn, or again once stopped");
     }
-    // SAFETY: as above.
-    unsafe { shutdown(&SLOT, &api) };
-
-    // The 3rd and 5th are not logged.
-    assert_eq!(
-        fake.logs(),
-        [
-            "Panicky: panic in tick: boom",
-            "Panicky: panic in tick: boom (2 times so far)",
-            "Panicky: panic in tick: boom (4 times so far)"
-        ]
-    );
 }
 
 struct Failing;
@@ -325,19 +377,6 @@ fn an_error_in_a_tick_stops_the_plugin() {
             "Failing: shutdown"
         ]
     );
-}
-
-#[test]
-fn panics_are_counted_apart_up_to_a_limit() {
-    let mut log = PanicLog::default();
-    for n in 0..MAX_PANICS {
-        assert_eq!(log.count(&format!("panic {n}")), 1);
-    }
-    // One whose message always differs cannot fill memory or the log.
-    assert_eq!(log.count("one more"), 1);
-    assert_eq!(log.count("another"), 2);
-    assert_eq!(log.count("panic 0"), 2);
-    assert_eq!(log.seen.len(), MAX_PANICS);
 }
 
 struct Refuses;

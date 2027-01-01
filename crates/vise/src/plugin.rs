@@ -31,10 +31,11 @@ impl PluginInfo {
 /// The value returned by `init` lives until VISE shuts the plugin down.
 /// `tick` runs on the game's script thread, the only place natives can be
 /// called: it gets the [`NativeInvoker`] that calls them. Implement [`KeyboardPlugin`]
-/// to get key presses and [`HudPlugin`] to draw on the screen. Every callback is
-/// panic-guarded: a panic is logged and the plugin keeps running. The same panic
-/// again is logged ever more rarely (the 2nd, 4th, 8th time and so on), so one
-/// in every tick does not flood the log.
+/// to get key presses and [`HudPlugin`] to draw on the screen.
+///
+/// An error from `tick`, or a panic in any callback, stops the plugin: it is
+/// logged, and of the plugin's callbacks only [`shutdown`](Self::shutdown) is
+/// called again. Its hooks keep running.
 pub trait Plugin: Sized + Send + 'static {
     const INFO: PluginInfo;
 
@@ -42,11 +43,8 @@ pub trait Plugin: Sized + Send + 'static {
     fn init(host: Host) -> Result<Self>;
 
     /// Called every script tick. `natives` calls natives, until this returns;
-    /// `dt_seconds` is the time since the last tick.
-    ///
-    /// Returning an error stops the plugin: the error is logged, and of its
-    /// callbacks only [`shutdown`](Self::shutdown) is called again. Its hooks
-    /// keep running.
+    /// `dt_seconds` is the time since the last tick. Returning an error stops the
+    /// plugin.
     fn tick(&mut self, natives: NativeInvoker<'_>, dt_seconds: f64) -> Result<()> {
         let _ = (natives, dt_seconds);
         Ok(())
@@ -185,48 +183,8 @@ struct State<T> {
     tick: sys::vise_handle_t,
     key: sys::vise_handle_t,
     hud: sys::vise_handle_t,
-    panics: PanicLog,
-    /// [`Plugin::tick`] returned an error.
+    /// [`Plugin::tick`] returned an error, or a callback panicked.
     stopped: bool,
-}
-
-/// Different panics told apart; any more are counted together.
-const MAX_PANICS: usize = 16;
-
-/// How often each panic of the callbacks VISE keeps calling has come.
-#[derive(Debug, Default)]
-struct PanicLog {
-    seen: Vec<(String, u32)>,
-    others: u32,
-}
-
-impl PanicLog {
-    /// Logs `panic` the first time, then each time its count has doubled.
-    fn log(&mut self, host: Host, during: &str, panic: &(dyn Any + Send)) {
-        let line = panic_line(during, panic);
-        match self.count(&line) {
-            1 => host.log(LogLevel::Error, &line),
-            n if n.is_power_of_two() => {
-                host.log(LogLevel::Error, format_args!("{line} ({n} times so far)"))
-            }
-            _ => {}
-        }
-    }
-
-    /// Counts one more `line`.
-    fn count(&mut self, line: &str) -> u32 {
-        let mut at = self.seen.iter().position(|(seen, _)| seen == line);
-        if at.is_none() && self.seen.len() < MAX_PANICS {
-            at = Some(self.seen.len());
-            self.seen.push((line.to_owned(), 0));
-        }
-        let count = match at {
-            Some(at) => &mut self.seen[at].1,
-            None => &mut self.others,
-        };
-        *count = count.saturating_add(1);
-        *count
-    }
 }
 
 impl<T: Plugin> Slot<T> {
@@ -337,7 +295,6 @@ fn start<T: Plugin>(slot: &'static Slot<T>, host: Host) -> Result<()> {
         tick: sys::vise_handle_t::default(),
         key: sys::vise_handle_t::default(),
         hud: sys::vise_handle_t::default(),
-        panics: PanicLog::default(),
         stopped: false,
     });
 
@@ -484,35 +441,47 @@ unsafe extern "C" fn tick_trampoline<T: Plugin>(user: *mut c_void, dt_seconds: f
     let Some(state) = running(&mut guard) else {
         return;
     };
-    for event in keys {
-        deliver_key(slot, state, event);
-    }
     let host = state.host;
+    run_callback(slot, state, "key", |plugin| {
+        if let Some(key) = slot.key {
+            keys.into_iter().for_each(|event| key(plugin, host, event));
+        }
+        Ok(())
+    });
+    if state.stopped {
+        return;
+    }
     // SAFETY: VISE calls this in its tick, on the script thread, and the
     // plugin can't keep the `NativeInvoker` beyond its own `tick`.
     let natives = unsafe { NativeInvoker::new_unchecked(host) };
-    match catch_unwind(AssertUnwindSafe(|| state.plugin.tick(natives, dt_seconds))) {
-        Ok(Ok(())) => {}
-        Ok(Err(err)) => {
-            host.log(LogLevel::Error, format_args!("stopped: {err}"));
-            state.stopped = true;
-            slot.hud_cache().clear();
-        }
-        Err(panic) => state.panics.log(host, "tick", &*panic),
-    }
+    run_callback(slot, state, "tick", |plugin| {
+        plugin.tick(natives, dt_seconds)
+    });
+}
+
+/// Runs one of the callbacks VISE keeps calling; an error or a panic in it stops
+/// the plugin.
+fn run_callback<T: Plugin>(
+    slot: &Slot<T>,
+    state: &mut State<T>,
+    name: &str,
+    callback: impl FnOnce(&mut T) -> Result<()>,
+) {
+    let why = match catch_unwind(AssertUnwindSafe(|| callback(&mut state.plugin))) {
+        Ok(Ok(())) => return,
+        Ok(Err(err)) => err.to_string(),
+        Err(panic) => panic_line(name, &*panic),
+    };
+    state
+        .host
+        .log(LogLevel::Error, format_args!("stopped: {why}"));
+    state.stopped = true;
+    slot.hud_cache().clear();
 }
 
 /// The plugin, unless it has stopped or was shut down.
 fn running<T>(state: &mut Option<State<T>>) -> Option<&mut State<T>> {
     state.as_mut().filter(|state| !state.stopped)
-}
-
-fn deliver_key<T: Plugin>(slot: &Slot<T>, state: &mut State<T>, event: KeyEvent) {
-    let Some(key) = slot.key else { return };
-    let host = state.host;
-    if let Err(panic) = catch_unwind(AssertUnwindSafe(|| key(&mut state.plugin, host, event))) {
-        state.panics.log(host, "key", &*panic);
-    }
 }
 
 unsafe extern "C" fn key_trampoline<T: Plugin>(
@@ -554,12 +523,12 @@ unsafe extern "C" fn hud_trampoline<T: Plugin>(
             return;
         };
         let mut cmds = Vec::new();
-        let drew = catch_unwind(AssertUnwindSafe(|| {
-            draw_frame(&mut state.plugin, &mut Hud::new(api, &mut cmds))
-        }));
-        if let Err(panic) = drew {
-            state.panics.log(state.host, "hud", &*panic);
-            cmds.clear();
+        run_callback(slot, state, "hud", |plugin| {
+            draw_frame(plugin, &mut Hud::new(api, &mut cmds));
+            Ok(())
+        });
+        if state.stopped {
+            return;
         }
         // While the plugin is held: stopping it clears this.
         *slot.hud_cache() = cmds;
