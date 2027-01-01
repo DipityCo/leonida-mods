@@ -108,10 +108,10 @@ impl<S> Native<S> {
     /// # Safety
     /// This is where a signature is vouched for: nothing after it is
     /// `unsafe`. The hash, and the handler address if there is one, must be
-    /// this native's, `T` must be what it takes and returns in the game
-    /// builds it is used in, and with any arguments of those types it must
-    /// not corrupt memory. A native used only in hooks may leave out trailing
-    /// parameters.
+    /// this native's, `T` must be everything it takes and what it returns in
+    /// the game builds it is used in, and with any arguments of those types it
+    /// must not corrupt memory. If it does with some, keep the result private to
+    /// code that never passes those.
     ///
     /// The game's lists are read where the signature says they are, with no
     /// further check: an [`In<Array>`](crate::rage::Array) must be null or an
