@@ -3,7 +3,7 @@
 
 use vise::natives::{ENTITY, ITEMDATABASE, VEHICLE};
 use vise::rage::{Array, ArrayError, OutArray};
-use vise::{Error, Native, NativeHandle, NativeInvoker, Out, Result};
+use vise::{Error, Native, NativeInvoker, Out, Result, Vehicle};
 
 /// The game, for as long as the tick lasts.
 #[derive(Debug, Clone, Copy)]
@@ -16,17 +16,17 @@ impl<'tick> Game<'tick> {
         Self { natives }
     }
 
-    pub fn exists(&self, entity: NativeHandle) -> Result<bool> {
-        self.natives.call(ENTITY::DOES_ENTITY_EXIST, entity)
+    pub fn exists(&self, vehicle: Vehicle) -> Result<bool> {
+        self.natives.call(ENTITY::DOES_ENTITY_EXIST, vehicle.into())
     }
 
     /// The 64-bit MurmurHash3 model hash.
-    pub fn entity_model(&self, entity: NativeHandle) -> Result<u64> {
-        self.natives.call(ENTITY::GET_ENTITY_MODEL, entity)
+    pub fn model(&self, vehicle: Vehicle) -> Result<u64> {
+        self.natives.call(ENTITY::GET_ENTITY_MODEL, vehicle.into())
     }
 
     /// The vehicle the player is in.
-    pub fn players_vehicle(&self) -> Result<NativeHandle> {
+    pub fn players_vehicle(&self) -> Result<Vehicle> {
         match crate::shop::players_car(self.natives)? {
             Some(vehicle) if self.exists(vehicle)? => Ok(vehicle),
             _ => Err(Error::msg("not in a vehicle")),
@@ -36,8 +36,8 @@ impl<'tick> Game<'tick> {
     /// The list `native` answers for `vehicle`.
     fn vehicle_list(
         &self,
-        native: Native<fn(NativeHandle, Out<Array>)>,
-        vehicle: NativeHandle,
+        native: Native<fn(Vehicle, Out<Array>)>,
+        vehicle: Vehicle,
     ) -> Result<Vec<u32>> {
         let mut out = OutArray::new();
         self.natives.call(native, (vehicle, &mut out))?;
@@ -45,25 +45,25 @@ impl<'tick> Game<'tick> {
             .map_err(|why| Error::from(why).context(native.name()))
     }
 
-    pub fn shop_presets(&self, vehicle: NativeHandle) -> Result<Vec<u32>> {
+    pub fn shop_presets(&self, vehicle: Vehicle) -> Result<Vec<u32>> {
         self.vehicle_list(VEHICLE::_GET_SHOP_VEHICLE_PRESETS, vehicle)
     }
 
-    pub fn mod_slots(&self, vehicle: NativeHandle) -> Result<Vec<u32>> {
+    pub fn mod_slots(&self, vehicle: Vehicle) -> Result<Vec<u32>> {
         self.vehicle_list(VEHICLE::_GET_MOD_SLOTS_FOR_VEHICLE, vehicle)
     }
 
-    pub fn mod_items_on(&self, vehicle: NativeHandle) -> Result<Vec<u32>> {
+    pub fn mod_items_on(&self, vehicle: Vehicle) -> Result<Vec<u32>> {
         self.vehicle_list(VEHICLE::_GET_MOD_ITEMS_ON_VEHICLE, vehicle)
     }
 
     /// The vehicle's item-database key.
-    pub fn current_vehicle_item(&self, vehicle: NativeHandle) -> Result<u32> {
+    pub fn current_vehicle_item(&self, vehicle: Vehicle) -> Result<u32> {
         self.natives
             .call(VEHICLE::_GET_CURRENT_VEHICLE_ITEM, vehicle)
     }
 
-    pub fn current_mod_in_slot(&self, vehicle: NativeHandle, slot: u32) -> Result<u32> {
+    pub fn current_mod_in_slot(&self, vehicle: Vehicle, slot: u32) -> Result<u32> {
         self.natives.call(
             VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE,
             (vehicle, slot),

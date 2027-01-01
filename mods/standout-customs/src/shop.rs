@@ -10,13 +10,13 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use vise::natives::{ENTITY, PED, PLAYER, VEHICLE};
 use vise::rage::OutArray;
-use vise::{Host, NativeHandle, NativeInvoker, Result};
+use vise::{Host, NativeInvoker, Result, Vehicle};
 
 /// Whether the last part a script asked for was a tracker. A shop asks for the
 /// tags of cars it refuses right after it; others ask for those tags too.
 static ASKED_FOR_TRACKER: AtomicBool = AtomicBool::new(false);
 /// `None` also for a car without standouts, which shops may still refuse.
-static PLAYERS_CAR: Mutex<Option<NativeHandle>> = Mutex::new(None);
+static PLAYERS_CAR: Mutex<Option<Vehicle>> = Mutex::new(None);
 /// Whether a shop just let the player's car in that it would have refused.
 static LET_IN: AtomicBool = AtomicBool::new(false);
 
@@ -50,7 +50,7 @@ pub fn start(host: Host) {
 #[derive(Debug, Default)]
 pub struct Shop {
     /// The player's, also once they got out of it.
-    car: Option<NativeHandle>,
+    car: Option<Vehicle>,
     /// The car has been to a shop.
     visited: bool,
     /// `None` until a shop lets the car in.
@@ -72,7 +72,7 @@ impl Shop {
 
     fn step(&mut self, natives: NativeInvoker<'_>, let_in: bool) -> Result<()> {
         let car = match players_car(natives)?.or(self.car) {
-            Some(car) if natives.call(ENTITY::DOES_ENTITY_EXIST, car)? => Some(car),
+            Some(car) if natives.call(ENTITY::DOES_ENTITY_EXIST, car.into())? => Some(car),
             _ => None,
         };
         if car != self.car {
@@ -106,19 +106,19 @@ impl Shop {
     }
 }
 
-fn has_standouts(natives: NativeInvoker<'_>, car: NativeHandle) -> Result<bool> {
+fn has_standouts(natives: NativeInvoker<'_>, car: Vehicle) -> Result<bool> {
     let item = natives.call(VEHICLE::_GET_CURRENT_VEHICLE_ITEM, car)?;
     Ok(catalog::standouts().iter().any(|s| s.is_of(item)))
 }
 
-fn parts_on(natives: NativeInvoker<'_>, car: NativeHandle) -> Result<Vec<u32>> {
+fn parts_on(natives: NativeInvoker<'_>, car: Vehicle) -> Result<Vec<u32>> {
     let mut parts = OutArray::new();
     natives.call(VEHICLE::_GET_MOD_ITEMS_ON_VEHICLE, (car, &mut parts))?;
     Ok(parts.hashes()?)
 }
 
 /// The vehicle the player is in.
-pub fn players_car(natives: NativeInvoker<'_>) -> Result<Option<NativeHandle>> {
+pub fn players_car(natives: NativeInvoker<'_>) -> Result<Option<Vehicle>> {
     match natives.call(PLAYER::PLAYER_PED_ID, ())? {
         Some(player) => natives.call(PED::GET_VEHICLE_PED_IS_USING, (player, false)),
         None => Ok(None),
@@ -132,10 +132,11 @@ mod tests {
     use vise::joaat;
     use vise::natives::PROPSET;
     use vise::testing::FakeGame;
+    use vise::{NativeHandle, Ped};
 
-    const PLAYER: NativeHandle = NativeHandle { lo: 1, hi: 0 };
-    const CAR: NativeHandle = NativeHandle { lo: 2, hi: 0 };
-    const OTHER_CAR: NativeHandle = NativeHandle { lo: 3, hi: 0 };
+    const PLAYER: Ped = Ped(NativeHandle { lo: 1, hi: 0 });
+    const CAR: Vehicle = Vehicle(NativeHandle { lo: 2, hi: 0 });
+    const OTHER_CAR: Vehicle = Vehicle(NativeHandle { lo: 3, hi: 0 });
 
     #[test]
     fn only_a_car_at_its_shop_gets_room_for_props_and_only_once() {

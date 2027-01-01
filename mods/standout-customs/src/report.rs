@@ -9,7 +9,7 @@ use crate::game::Game;
 use crate::kits::TRACKER_SLOT;
 use crate::names::hash_with_label;
 use std::fmt::Write;
-use vise::{NativeHandle, Result};
+use vise::{Result, Vehicle};
 
 pub struct Report {
     pub text: String,
@@ -19,7 +19,7 @@ pub struct Report {
 /// Collects everything known about the player's current vehicle.
 pub fn build(game: &Game<'_>) -> Result<Report> {
     let vehicle = game.players_vehicle()?;
-    let model = game.entity_model(vehicle)?;
+    let model = game.model(vehicle)?;
     let vehicle_item = game.current_vehicle_item(vehicle)?;
     let installed = game.mod_items_on(vehicle)?;
     let slots = game.mod_slots(vehicle)?;
@@ -28,7 +28,7 @@ pub fn build(game: &Game<'_>) -> Result<Report> {
     let mut out = String::new();
     line(
         &mut out,
-        format_args!("vehicle handle   {:#x}:{:#x}", vehicle.lo, vehicle.hi),
+        format_args!("vehicle handle   {:#x}:{:#x}", vehicle.0.lo, vehicle.0.hi),
     );
     line(&mut out, format_args!("model (mm3-64)   {model:#018x}"));
     line(
@@ -135,7 +135,7 @@ impl Closest {
     }
 
     /// What the car lacks and has besides, a line each, with the slots.
-    fn lines(&self, game: &Game<'_>, vehicle: NativeHandle) -> Result<Vec<String>> {
+    fn lines(&self, game: &Game<'_>, vehicle: Vehicle) -> Result<Vec<String>> {
         let all = self.standout.parts.len();
         let mut lines = vec![format!(
             "{}: {} of its {all} parts are on the car, and {} others",
@@ -172,7 +172,7 @@ impl Closest {
 
 /// How the parts on `vehicle` compare with the closest of its standouts.
 /// `None` for a car without any.
-fn compare(game: &Game<'_>, vehicle: NativeHandle) -> Result<Option<Closest>> {
+fn compare(game: &Game<'_>, vehicle: Vehicle) -> Result<Option<Closest>> {
     let standouts = standouts_of(game.current_vehicle_item(vehicle)?);
     if standouts.is_empty() {
         return Ok(None);
