@@ -119,12 +119,6 @@ impl NativeHook {
         self.native
     }
 
-    /// Whether the hook has been installed (and the original is callable).
-    #[must_use]
-    pub fn is_installed(&self) -> bool {
-        self.original().is_some()
-    }
-
     /// The handler as it was, once installed: calling it skips this hook.
     fn original(&self) -> Option<Handler> {
         let original = self.original.load(Ordering::Acquire);
@@ -560,7 +554,7 @@ impl Host {
         rva: u64,
         expected: &[u8],
     ) -> Result<HookHandle> {
-        let was_installed = hook.is_installed();
+        let had_original = hook.original().is_some();
         // SAFETY: the detour has the handler signature (one context
         // pointer) and never unwinds; `original` is a 'static slot of that
         // function-pointer type; the address is the caller's contract.
@@ -572,10 +566,10 @@ impl Host {
                 expected,
             )
         };
-        if registered.is_err() && !was_installed {
+        if registered.is_err() && !had_original {
             // VISE writes the original before the hook goes live, so it may
-            // be there though the hook is not (`is_installed` reads it). A
-            // hook that was live before still needs it.
+            // be there though the hook is not. A hook that was live before
+            // still needs it.
             hook.original.store(std::ptr::null_mut(), Ordering::Release);
         }
         registered.map_err(|e| e.context(hook.native.name()))
@@ -724,7 +718,7 @@ mod tests {
     #[test]
     fn detours_forward_change_and_contain_panics() {
         let host = host(table());
-        assert!(!DOUBLED.is_installed());
+        assert!(DOUBLED.original().is_none());
         unsafe {
             host.register_native(&DOUBLED, 0x100, &[]).unwrap();
             host.register_native(&ASKS, 0x200, &[0x56, 0x57]).unwrap();
@@ -734,7 +728,7 @@ mod tests {
             host.register_native(&HANDLE, 0x600, &[]).unwrap();
             host.register_native(&NOTHING, 0x700, &[]).unwrap();
         }
-        assert!(DOUBLED.is_installed());
+        assert!(DOUBLED.original().is_some());
         assert_eq!(DOUBLED.native().name(), "TEST::DOUBLED");
         {
             let registered = REGISTERED.lock().unwrap();
@@ -799,7 +793,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hook_that_failed_is_not_installed() {
+    fn a_hook_that_failed_has_no_original() {
         const HALF_NATIVE: Native<fn()> = native("TEST::HALF");
         crate::native_hook! {
             static HALF: HALF_NATIVE = |call| call.forward();
@@ -808,11 +802,11 @@ mod tests {
         api.register_hook = Some(register_hook_halfway);
         let failing = host(Box::leak(Box::new(api)));
         assert!(unsafe { failing.register_native(&HALF, 0x800, &[]) }.is_err());
-        assert!(!HALF.is_installed());
+        assert!(HALF.original().is_none());
         // Hooking it again fails too, but the first hook is live and calls it.
         unsafe { host(table()).register_native(&HALF, 0x800, &[]) }.unwrap();
         assert!(unsafe { failing.register_native(&HALF, 0x800, &[]) }.is_err());
-        assert!(HALF.is_installed());
+        assert!(HALF.original().is_some());
     }
 
     // Writes 10 result cells with an aligned AVX-width store's footprint and
