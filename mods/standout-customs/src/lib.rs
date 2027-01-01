@@ -60,7 +60,11 @@ impl Plugin for StandoutCustoms {
         }
         kits::start(host);
         shop::start(host);
-        log::info!("loaded: {} standouts", catalog::standouts().len());
+        log::info!(
+            "loaded {}: {} standouts",
+            Self::INFO.version,
+            catalog::standouts().len()
+        );
         Ok(Self::default())
     }
 
