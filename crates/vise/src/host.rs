@@ -169,10 +169,9 @@ impl Host {
     /// With the `log` feature, the [`log`](https://docs.rs/log) crate's macros
     /// do the same from anywhere in the plugin, without a `Host`.
     ///
-    /// Works on any thread, [`KeyboardPlugin::key`](crate::KeyboardPlugin::key),
-    /// [`HudPlugin::hud`](crate::HudPlugin::hud) and detours included: VISE
-    /// 1.1.0's logger takes its own locks and writes the file on its own
-    /// thread (its docs do not promise that). It does wait for an
+    /// Works on any thread, [`HudPlugin::hud`](crate::HudPlugin::hud) and detours
+    /// included: VISE 1.1.0's logger takes its own locks and writes the file on
+    /// its own thread (its docs do not promise that). It does wait for an
     /// [`Error`](LogLevel::Error) line to be on disk, up to 250 ms, so keep
     /// those rare where the game waits for you.
     pub fn log(&self, level: LogLevel, message: impl Display) {

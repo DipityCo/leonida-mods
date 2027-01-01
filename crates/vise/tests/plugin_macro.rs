@@ -34,6 +34,7 @@ unsafe extern "C" {
 }
 
 static LOG: Mutex<Vec<(i32, String)>> = Mutex::new(Vec::new());
+static TICK: Mutex<Option<(sys::vise_tick_fn, usize)>> = Mutex::new(None);
 static KEY: Mutex<Option<(sys::vise_key_fn, usize)>> = Mutex::new(None);
 
 unsafe extern "C" fn log(_: *mut c_void, level: i32, line: sys::vise_str_view_t) {
@@ -52,10 +53,11 @@ unsafe extern "C" fn has_everything(
 
 unsafe extern "C" fn register_tick(
     _: *mut c_void,
-    _: sys::vise_tick_fn,
-    _: *mut c_void,
+    tick: sys::vise_tick_fn,
+    user: *mut c_void,
     out: *mut sys::vise_handle_t,
 ) -> sys::vise_status_t {
+    *TICK.lock().unwrap() = Some((tick, user as usize));
     unsafe { (*out).id = 1 };
     sys::VISE_OK
 }
@@ -107,6 +109,8 @@ fn exports_a_plugin_with_the_callbacks_it_implements() {
         .unwrap()
         .expect("the plugin implements KeyboardPlugin");
     unsafe { key.unwrap()(user as *mut c_void, 0x4D, 1, 0) };
+    let (tick, user) = TICK.lock().unwrap().expect("every plugin has a tick");
+    unsafe { tick.unwrap()(user as *mut c_void, 0.1) };
     unsafe { vise_plugin_shutdown(&api) };
     assert_eq!(
         *LOG.lock().unwrap(),

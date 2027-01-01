@@ -66,10 +66,13 @@ pub trait Plugin: Sized + Send + 'static {
 /// With frame generation, VISE only has keys while some plugin draws, as a
 /// [`HudPlugin`] does.
 pub trait KeyboardPlugin: Plugin {
-    /// Called for each key press and release in the game window, in order,
-    /// on the window thread, or at the start of the next tick if the plugin
-    /// was busy. Natives can't be called from here: note what you need and
-    /// act on it in [`Plugin::tick`], as in [`NativeInvoker`]'s example.
+    /// Called for each key press and release in the game window, in order, just
+    /// before the next [`Plugin::tick`] and on its thread. Natives can't be called
+    /// from here: note what you need and act on it in the tick, as in
+    /// [`NativeInvoker`]'s example.
+    ///
+    /// While the game's scripts are stopped, no tick runs and keys wait. What
+    /// `host` says, e.g. [`Host::is_menu_open`], is as of the tick, not the press.
     fn key(&mut self, host: Host, event: KeyEvent);
 }
 
@@ -79,8 +82,8 @@ pub trait KeyboardPlugin: Plugin {
 /// [`plugin!`](crate::plugin!) sees it.
 pub trait HudPlugin: Plugin {
     /// Draws this frame, on the overlay render thread, which waits while it
-    /// runs: keep it cheap. While the plugin is busy in another callback, the
-    /// last frame is shown again instead.
+    /// runs: keep it cheap. While the plugin is busy in a tick, the last frame
+    /// is shown again instead.
     fn hud(&mut self, hud: &mut Hud<'_>);
 }
 
@@ -170,13 +173,10 @@ pub struct Slot<T> {
     state: Mutex<Option<State<T>>>,
     /// The last frame [`HudPlugin::hud`] drew, replayed while the plugin is busy.
     hud_cache: Mutex<Vec<Cmd>>,
-    /// Key events that came while the plugin was busy, delivered before the
-    /// next tick or key event. The window thread never waits on the plugin.
+    /// Key events for the next tick. The window thread never waits on the
+    /// plugin: a native the tick calls may itself be waiting on that thread.
     pending_keys: Mutex<Vec<KeyEvent>>,
 }
-
-/// Key events held while the plugin is busy; more are dropped.
-const MAX_PENDING_KEYS: usize = 64;
 
 #[derive(Debug)]
 struct State<T> {
@@ -478,11 +478,15 @@ fn run_shutdown<T: Plugin>(state: &mut State<T>) {
 unsafe extern "C" fn tick_trampoline<T: Plugin>(user: *mut c_void, dt_seconds: f64) {
     // SAFETY: `user` is the `&'static Slot<T>` registered in `init`.
     let slot = unsafe { &*user.cast::<Slot<T>>() };
+    // Also for a plugin that has stopped, or they would pile up.
+    let keys = std::mem::take(&mut *slot.pending_keys());
     let mut guard = slot.lock();
     let Some(state) = running(&mut guard) else {
         return;
     };
-    deliver_pending_keys(slot, state);
+    for event in keys {
+        deliver_key(slot, state, event);
+    }
     let host = state.host;
     // SAFETY: VISE calls this in its tick, on the script thread, and the
     // plugin can't keep the `NativeInvoker` beyond its own `tick`.
@@ -503,13 +507,6 @@ fn running<T>(state: &mut Option<State<T>>) -> Option<&mut State<T>> {
     state.as_mut().filter(|state| !state.stopped)
 }
 
-fn deliver_pending_keys<T: Plugin>(slot: &Slot<T>, state: &mut State<T>) {
-    let pending = std::mem::take(&mut *slot.pending_keys());
-    for event in pending {
-        deliver_key(slot, state, event);
-    }
-}
-
 fn deliver_key<T: Plugin>(slot: &Slot<T>, state: &mut State<T>, event: KeyEvent) {
     let Some(key) = slot.key else { return };
     let host = state.host;
@@ -526,29 +523,11 @@ unsafe extern "C" fn key_trampoline<T: Plugin>(
 ) {
     // SAFETY: `user` is the `&'static Slot<T>` registered in `init`.
     let slot = unsafe { &*user.cast::<Slot<T>>() };
-    let event = KeyEvent {
+    slot.pending_keys().push(KeyEvent {
         key: Key(vk_code),
         down: down != 0,
         modifiers,
-    };
-    // Never wait for a tick on the window thread: a native the tick calls
-    // may itself be waiting on this thread.
-    let mut guard = match slot.state.try_lock() {
-        Ok(guard) => guard,
-        Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
-        Err(TryLockError::WouldBlock) => {
-            let mut pending = slot.pending_keys();
-            if pending.len() < MAX_PENDING_KEYS {
-                pending.push(event);
-            }
-            return;
-        }
-    };
-    let Some(state) = running(&mut guard) else {
-        return;
-    };
-    deliver_pending_keys(slot, state);
-    deliver_key(slot, state, event);
+    });
 }
 
 unsafe extern "C" fn hud_trampoline<T: Plugin>(
@@ -567,7 +546,7 @@ unsafe extern "C" fn hud_trampoline<T: Plugin>(
     let guard = match slot.state.try_lock() {
         Ok(guard) => Some(guard),
         Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
-        // A tick or key callback holds the plugin: redraw the last frame.
+        // A tick holds the plugin: redraw the last frame.
         Err(TryLockError::WouldBlock) => None,
     };
     if let Some(mut guard) = guard {

@@ -416,6 +416,7 @@ fn keys_are_delivered_and_unregistered() {
     fake.fire_key(u32::from(b'D'), true, ctrl_shift);
     fake.fire_key(u32::from(b'D'), true, ctrl_shift | sys::VISE_KEY_MOD_REPEAT);
     fake.fire_key(u32::from(b'D'), true, sys::VISE_KEY_MOD_CTRL);
+    fake.fire_tick(0.1);
     unsafe { shutdown(&SLOT, &api) };
 
     // Tick and key both unregistered.
@@ -431,7 +432,7 @@ fn keys_are_delivered_and_unregistered() {
 }
 
 #[test]
-fn keys_wait_for_a_busy_plugin_without_blocking() {
+fn keys_wait_for_the_next_tick_without_blocking() {
     static SLOT: Slot<Keys> = crate::__slot!(Keys);
     let fake = Box::leak(Box::new(FakeHost::default()));
     let api = fake.table_with_keyboard();
@@ -441,22 +442,18 @@ fn keys_wait_for_a_busy_plugin_without_blocking() {
     {
         // A tick in progress holds the plugin; the key must not block.
         let _busy = SLOT.lock();
-        fake.fire_key(u32::from(b'A'), true, 0);
-        fake.fire_key(u32::from(b'B'), true, 0);
+        (0..100).for_each(|vk| fake.fire_key(vk, true, 0));
     }
     assert!(fake.logs().is_empty());
-    // Delivered in order before the next tick.
+    fake.fire_key(100, true, 0);
+    assert!(fake.logs().is_empty(), "not even once it is free");
     fake.fire_tick(0.1);
-    fake.fire_key(u32::from(b'C'), true, 0);
+    fake.fire_tick(0.1);
     unsafe { shutdown(&SLOT, &api) };
-    assert_eq!(
-        fake.logs(),
-        [
-            "Keys: key 65 false",
-            "Keys: key 66 false",
-            "Keys: key 67 false"
-        ]
-    );
+    let all: Vec<_> = (0..=100)
+        .map(|vk| format!("Keys: key {vk} false"))
+        .collect();
+    assert_eq!(fake.logs(), all);
 }
 
 #[test]
