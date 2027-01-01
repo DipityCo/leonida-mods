@@ -222,6 +222,9 @@ pub struct HookedCall<'c, S> {
     ctx: &'c mut NativeCtx,
     original: Handler,
     forwarded: bool,
+    /// Whether the lists `forward` brought are still there: no native has run
+    /// since.
+    list_is_there: bool,
     signature: PhantomData<S>,
 }
 
@@ -294,6 +297,7 @@ impl<'c, S: Signature> HookedCall<'c, S> {
     /// than once.
     pub fn forward(&mut self) {
         self.forwarded = true;
+        self.list_is_there = true;
         // SAFETY: the game's own context for this native's handler, with the
         // cells the script passed.
         unsafe { (self.original)(self.ctx) }
@@ -305,11 +309,18 @@ impl<'c, S: Signature> HookedCall<'c, S> {
         self.forwarded
     }
 
+    pub(crate) fn list_is_there(&self) -> bool {
+        self.list_is_there
+    }
+
     /// Asks the game's handler something else, with this call's pointers if
     /// need be: `call.ask((vehicle, OTHER_SLOT, filter, out))`. Returns what it
     /// answers; this call's own result stays as it is. A list it answers into
-    /// `out` takes the place of the one there.
+    /// `out` takes the place of the one there for the script, but this hook can't
+    /// read it, nor any from before ([`ScriptPointer::list`]). To read one,
+    /// [`call`](Self::call) this native's [`handler`](Host::handler) instead.
     pub fn ask(&mut self, mut args: S::Given<'_>) -> S::Ret {
+        self.list_is_there = false;
         // SAFETY: this native's own handler and types, on the script thread
         // (detours run there). Pointers among the arguments are ones a script
         // passed for the same kind of parameter, in a call that has not ended.
@@ -318,8 +329,10 @@ impl<'c, S: Signature> HookedCall<'c, S> {
 
     /// Runs another native's handler, from [`Host::handler`], and returns
     /// its result. A list it answers is copied into its
-    /// [`OutArray`](crate::rage::OutArray).
+    /// [`OutArray`](crate::rage::OutArray). One this call's own native answered can't
+    /// be read any more ([`ScriptPointer::list`]).
     pub fn call<T: Signature>(&mut self, handler: HandlerFn<T>, mut args: T::Args<'_>) -> T::Ret {
+        self.list_is_there = false;
         // SAFETY: the arguments and the result are the native's signature's,
         // vouched for by `Native::with_signature`'s caller; detours run on the
         // script thread. The native has just returned when `answered` runs.
@@ -364,6 +377,7 @@ pub unsafe fn run_detour<S: Signature>(
         ctx,
         original,
         forwarded: false,
+        list_is_there: false,
         signature: PhantomData,
     };
     let Some(given) = detour.given() else {
@@ -872,15 +886,19 @@ mod tests {
             assert_eq!(out.hashes(call), Err(ArrayError::NotAnswered));
             assert_eq!(filter.hashes(), Ok(vec![8, 9]), "there from the start");
             call.forward();
+            if key == 0 {
+                assert!(out.list(call).unwrap().is_null());
+                assert_eq!(out.read(call).unwrap_err(), ArrayError::Null);
+                assert_eq!(out.hashes(call), Ok(vec![]));
+                return;
+            }
             let list = out.list(call).unwrap();
             assert_eq!(list.hashes(), Ok(vec![key, 8, 9]));
-            // The same cell, asked for another list, then for none.
+            // Only `forward` is sure to answer into every cell.
             call.ask((5, filter, out));
-            assert_eq!(out.hashes(call), Ok(vec![5, 8, 9]));
-            call.ask((0, filter, out));
-            assert!(out.list(call).unwrap().is_null());
-            assert_eq!(out.read(call).unwrap_err(), ArrayError::Null);
-            assert_eq!(out.hashes(call), Ok(vec![]));
+            assert_eq!(out.hashes(call), Err(ArrayError::Outdated));
+            call.forward();
+            assert_eq!(out.hashes(call), Ok(vec![key, 8, 9]));
 
             // A list of one's own is a copy: later answers leave it alone.
             let lists = HandlerFn { handler: lists_handler, signature: PhantomData::<Lists> };
@@ -892,6 +910,9 @@ mod tests {
             assert_eq!(two.array().unwrap().count, 3);
             call.call(lists, (0, filter, &mut one));
             assert_eq!(one.into_array().unwrap_err(), ArrayError::Null);
+
+            // But those answers took the place of the script's list.
+            assert_eq!(out.hashes(call), Err(ArrayError::Outdated));
             call.ask((4, filter, out));
         };
     }
@@ -913,9 +934,12 @@ mod tests {
                 std::ptr::from_mut(&mut cell) as u64,
             ],
         );
-        assert_eq!(LISTS.panics(), 0, "{:?}", LISTS.take_panic());
         assert_ne!(cell, 0x1234_5678, "the script gets the last list asked for");
         assert_eq!(ANSWER.lock().unwrap().data[0], 4);
+        // No list at all.
+        let cells = [&raw const filter as u64, &raw mut cell as u64];
+        game_call(&LISTS, &mut [0, cells[0], cells[1]]);
+        assert_eq!(LISTS.panics(), 0, "{:?}", LISTS.take_panic());
     }
 
     unsafe extern "C" fn register_lists_hook(

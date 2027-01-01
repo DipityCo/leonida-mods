@@ -116,7 +116,7 @@ impl<P> ScriptPointer<'_, P> {
     /// It must point at what `P` says, or be 0, for as long as the result is
     /// used, and natives must be able to use it as they use a script's. A cell
     /// for a list ([`Out<Array>`](crate::rage::Array)) must hold null or an
-    /// array once the hooked native has run.
+    /// array that is there, each time [`HookedCall::forward`] has run.
     #[must_use]
     pub const unsafe fn from_address(address: u64) -> Self {
         Self(address, PhantomData)

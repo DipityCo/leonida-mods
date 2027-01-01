@@ -61,6 +61,10 @@ pub enum ArrayError {
     /// game's handler ([`HookedCall::forward`]), or the [`OutArray`] was in no call
     /// of a native with a signature.
     NotAnswered,
+    /// The hook has run a native since ([`HookedCall::ask`],
+    /// [`HookedCall::call`]), so the game may have freed the list. Read it
+    /// before, or [`forward`](HookedCall::forward) the call again.
+    Outdated,
     /// The pointer or the elements it claims are not readable memory.
     Unreadable {
         address: u64,
@@ -96,6 +100,7 @@ impl fmt::Display for ArrayError {
         match self {
             Self::Null => f.write_str("no array (null pointer)"),
             Self::NotAnswered => f.write_str("no array yet (the native has not answered)"),
+            Self::Outdated => f.write_str("no array any more (a native has run since)"),
             Self::Unreadable {
                 address,
                 wanted,
@@ -517,13 +522,17 @@ impl ScriptPointer<'_, Out<Array>> {
     /// (maybe null), until more of the game's code runs in this `call`.
     ///
     /// An error before [`HookedCall::forward`]: what the cell holds then is
-    /// anyone's guess.
+    /// anyone's guess. Also after [`HookedCall::ask`] or [`HookedCall::call`],
+    /// until the call is forwarded again.
     pub fn list<'b, S: Signature>(
         self,
         call: &'b HookedCall<'_, S>,
     ) -> Result<LiveArray<'b>, ArrayError> {
         if !call.forwarded() {
             return Err(ArrayError::NotAnswered);
+        }
+        if !call.list_is_there() {
+            return Err(ArrayError::Outdated);
         }
         let address = self.address();
         let cell = plausible(address).ok_or(ArrayError::Unreadable {
