@@ -34,10 +34,10 @@ impl fmt::Debug for NativeHash {
 /// argument. Without one, give it yours:
 ///
 /// ```
-/// use vise::{Native, NativeHandle, NativeHash};
+/// use vise::{Native, NativeHash, Ped, Vehicle};
 ///
-/// // SAFETY: a ped handle and a bool in, a vehicle handle or none out.
-/// const VEHICLE_OF: Native<fn(NativeHandle, bool) -> Option<NativeHandle>> = unsafe {
+/// // SAFETY: a ped and a bool in, a vehicle or none out.
+/// const VEHICLE_OF: Native<fn(Ped, bool) -> Option<Vehicle>> = unsafe {
 ///     Native::new("PED::GET_VEHICLE_PED_IS_USING", NativeHash(0xE5D1_5782_9F6B_52FE))
 ///         .with_signature()
 /// };
@@ -174,12 +174,13 @@ impl<S> From<Native<S>> for NativeHash {
     }
 }
 
-/// A 16-byte handle, two script cells wide: an entity's (ped, vehicle, object…),
-/// or another thing's that natives name with one, e.g. a ped group's or a script
-/// thread's.
+/// A 16-byte handle, two script cells wide. An entity's has a type of its own:
+/// [`Ped`], [`Vehicle`], or [`Entity`] for any of them. This is for the other
+/// things natives name with one, e.g. a ped group or a script thread.
 ///
 /// All zero is no handle. Where a native may take or return that, its signature
-/// has an `Option<NativeHandle>`.
+/// has an `Option`, e.g. `Option<Ped>`.
+#[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct NativeHandle {
     pub lo: u64,
@@ -192,6 +193,85 @@ impl NativeHandle {
     #[must_use]
     pub const fn is_null(self) -> bool {
         self.lo == 0 && self.hi == 0
+    }
+}
+
+macro_rules! entities {
+    ($($(#[$doc:meta])* $name:ident),* $(,)?) => {$(
+        $(#[$doc])*
+        #[repr(transparent)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub struct $name(pub NativeHandle);
+
+        impl NativeArg for $name {
+            fn push_to(&mut self, call: &mut NativeCall) {
+                call.push_handle(self.0);
+            }
+        }
+
+        impl NativeArg for Option<$name> {
+            fn push_to(&mut self, call: &mut NativeCall) {
+                self.map(|entity| entity.0).push_to(call);
+            }
+        }
+
+        impl FromCells for $name {
+            const CELLS: usize = NativeHandle::CELLS;
+            unsafe fn from_cells(cells: &[u64]) -> Self {
+                // SAFETY: any cells do.
+                Self(unsafe { NativeHandle::from_cells(cells) })
+            }
+        }
+
+        impl FromCells for Option<$name> {
+            const CELLS: usize = NativeHandle::CELLS;
+            unsafe fn from_cells(cells: &[u64]) -> Self {
+                // SAFETY: any cells do.
+                unsafe { Option::<NativeHandle>::from_cells(cells) }.map($name)
+            }
+        }
+    )*};
+}
+
+entities! {
+    /// Anything that is somewhere in the world: a ped, a vehicle or an object. Of
+    /// a [`Ped`] or a [`Vehicle`], `into()` makes one:
+    ///
+    /// ```no_run
+    /// use vise::natives::ENTITY;
+    /// use vise::{NativeInvoker, Ped};
+    ///
+    /// fn is_there(natives: NativeInvoker<'_>, ped: Ped) -> vise::Result<bool> {
+    ///     natives.call(ENTITY::DOES_ENTITY_EXIST, ped.into())
+    /// }
+    /// ```
+    Entity,
+    /// A person or an animal. Where a native takes one, nothing else will do:
+    ///
+    /// ```compile_fail,E0308
+    /// # use vise::natives::PED;
+    /// # fn of(natives: vise::NativeInvoker<'_>, vehicle: vise::Vehicle) -> vise::Result<()> {
+    /// natives.call(PED::GET_VEHICLE_PED_IS_USING, (vehicle, false))?; // takes a ped
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// Of an [`Entity`] known to be a ped, `Ped(entity.0)` makes one.
+    Ped,
+    /// A car, a boat, a plane or anything else to get into. Of an [`Entity`] known
+    /// to be a vehicle, `Vehicle(entity.0)` makes one.
+    Vehicle,
+}
+
+impl From<Ped> for Entity {
+    fn from(ped: Ped) -> Self {
+        Self(ped.0)
+    }
+}
+
+impl From<Vehicle> for Entity {
+    fn from(vehicle: Vehicle) -> Self {
+        Self(vehicle.0)
     }
 }
 
@@ -311,10 +391,10 @@ impl NativeCall {
 
 /// A value that goes into native argument cells.
 ///
-/// Implemented for `u32`, `i32`, `u64`, `bool`, `f32`, [`NativeHandle`] (or an
-/// `Option` of one; two cells), `&CStr` (a pointer to the NUL-terminated text) and `&T` /
-/// `&mut T` (a pointer to `T`, for in and out parameters; the borrow lasts
-/// for the whole call).
+/// Implemented for `u32`, `i32`, `u64`, `bool`, `f32`, [`Ped`], [`Vehicle`],
+/// [`Entity`] and [`NativeHandle`] (or an `Option` of one; two cells), `&CStr` (a
+/// pointer to the NUL-terminated text) and `&T` / `&mut T` (a pointer to `T`, for
+/// in and out parameters; the borrow lasts for the whole call).
 pub trait NativeArg {
     fn push_to(&mut self, call: &mut NativeCall);
 }
@@ -403,8 +483,9 @@ tuple_args!(A B C D E F G H I J K L);
 /// A value read from native cells: what a native returned, or an argument of
 /// a hooked one.
 ///
-/// Implemented for `()`, `u64`, `u32`, `i32`, `f32`, `bool`, [`NativeHandle`] (or
-/// an `Option` of one; two cells), the pointers a hook is given ([`ScriptPointer`](crate::ScriptPointer),
+/// Implemented for `()`, `u64`, `u32`, `i32`, `f32`, `bool`, [`Ped`], [`Vehicle`],
+/// [`Entity`] and [`NativeHandle`] (or an `Option` of one; two cells), the pointers
+/// a hook is given ([`ScriptPointer`](crate::ScriptPointer),
 /// [`LiveArray`](crate::rage::LiveArray)) and tuples of them.
 pub trait FromCells: Sized {
     /// How many cells it takes.
@@ -570,12 +651,22 @@ mod tests {
     #[test]
     fn a_missing_handle_is_all_zero() {
         let handle = NativeHandle { lo: 0, hi: 2 };
+        let args = (
+            None::<NativeHandle>,
+            Some(handle),
+            None::<Ped>,
+            Some(Vehicle(handle)),
+        );
         let mut call = NativeCall::new();
-        (None::<NativeHandle>, Some(handle)).push_all(&mut call);
-        assert_eq!(call.arg_cells(), [0, 0, 0, 2]);
-        let read =
-            unsafe { <(Option<NativeHandle>, Option<NativeHandle>)>::from_cells(call.arg_cells()) };
-        assert_eq!(read, (None, Some(handle)));
+        { args }.push_all(&mut call);
+        assert_eq!(call.arg_cells(), [0, 0, 0, 2, 0, 0, 0, 2]);
+        type Read = (
+            Option<NativeHandle>,
+            Option<NativeHandle>,
+            Option<Ped>,
+            Option<Vehicle>,
+        );
+        assert_eq!(unsafe { Read::from_cells(call.arg_cells()) }, args);
     }
 
     #[test]

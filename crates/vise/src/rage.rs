@@ -4,7 +4,7 @@
 //!
 //! In a native's [`Signature`], [`In<Array>`](Array) is a `scrArray*` it reads,
 //! e.g. a filter, and [`Out<Array>`](Array) a `scrArray**`, the cell it stores its
-//! answer's address in: `fn(NativeHandle, u32, In<Array>, Out<Array>)`.
+//! answer's address in: `fn(Vehicle, u32, In<Array>, Out<Array>)`.
 //!
 //! - A caller passes a `&mut` [`OutArray`] for the cell, and finds a copy of
 //!   the list in it, made as the native returned.

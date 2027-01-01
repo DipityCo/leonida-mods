@@ -34,14 +34,15 @@ const SIGNATURES: &str = "natives/signatures.txt";
 
 /// The types a signature may use for anything: a parameter, the result, or
 /// what an `In<>` or `Out<>` points at.
-const VALUES: [&str; 6] = ["NativeHandle", "u32", "i32", "u64", "f32", "bool"];
-/// Only for a parameter or the result: in memory the game has no such type.
-const MAYBE_HANDLE: &str = "Option<NativeHandle>";
+const VALUES: [&str; 5] = ["u32", "i32", "u64", "f32", "bool"];
+/// As [`VALUES`]. A parameter or the result may also be an `Option` of one: in
+/// memory the game has no such type.
+const HANDLES: [&str; 4] = ["NativeHandle", "Entity", "Ped", "Vehicle"];
 
 /// A native's entry in `signatures.txt`.
 struct Signature {
     docs: Vec<String>,
-    /// `(vehicle: NativeHandle, slot: u32) -> u32`
+    /// `(vehicle: Vehicle, slot: u32) -> u32`
     text: String,
 }
 
@@ -132,16 +133,21 @@ fn signature(line: &str) -> Result<(String, String), String> {
 
 /// `ty`, if a parameter (or else the result) may have that type.
 fn known_type(ty: &str, parameter: bool) -> Result<&str, String> {
+    let is_value = |ty| VALUES.contains(&ty) || HANDLES.contains(&ty);
     let target = ["In<", "Out<"]
         .iter()
         .find_map(|p| ty.strip_prefix(p)?.strip_suffix('>'));
     let pointer = match target {
         Some("CStr") => ty.starts_with("In<"),
         Some("StatId" | "Array") => true,
-        Some(target) => VALUES.contains(&target),
+        Some(target) => is_value(target),
         None => false,
     };
-    if VALUES.contains(&ty) || ty == MAYBE_HANDLE || (parameter && pointer) {
+    let maybe = ty
+        .strip_prefix("Option<")
+        .and_then(|ty| ty.strip_suffix('>'));
+    let maybe_handle = maybe.is_some_and(|ty| HANDLES.contains(&ty));
+    if is_value(ty) || maybe_handle || (parameter && pointer) {
         Ok(ty)
     } else {
         Err(format!("unexpected type {ty:?} here"))
@@ -220,7 +226,7 @@ fn generate(
          #[allow(unused_imports)]\n\
          use crate::rage::{{Array, StatId}};\n\
          #[allow(unused_imports)]\n\
-         use crate::{{In, Native, NativeHandle, NativeHash, Out}};\n\
+         use crate::{{Entity, In, Native, NativeHandle, NativeHash, Out, Ped, Vehicle}};\n\
          #[allow(unused_imports)]\n\
          use std::ffi::CStr;\n\n\
          /// The game build every handler address here is for.\n\
