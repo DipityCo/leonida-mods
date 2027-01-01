@@ -226,6 +226,7 @@ fn lifecycle() {
 
     // A tick that races shutdown finds no plugin and does nothing.
     fake.fire_tick(1.0);
+    assert!(SLOT.host.has_stopped(), "a hook that does only forwards");
 
     assert_eq!(
         fake.logs(),
@@ -720,4 +721,28 @@ fn hud_draws_and_replays_while_busy() {
             "text 1 2 frame 1",
         ]
     );
+}
+
+/// As when a [`native_hook!`](crate::native_hook) panics in the middle of a tick.
+#[test]
+fn a_plugin_stopped_during_a_tick_draws_no_more() {
+    static SLOT: Slot<Painter> = crate::__slot!(Painter);
+    let fake = Box::leak(Box::new(FakeHost::default()));
+    let api = fake.table_with_hud();
+    let mut info = empty_info();
+    let calls = Mutex::new(Vec::new());
+    let draw = recording_draw(&calls);
+
+    assert_eq!(unsafe { init(&SLOT, &api, &mut info) }, sys::VISE_OK);
+    fake.fire_hud(&draw);
+    let first_frame = calls.lock().unwrap().len();
+    {
+        let tick = SLOT.lock();
+        tick.as_ref().unwrap().host.stop("a hook panicked");
+        fake.fire_hud(&draw);
+    }
+    fake.fire_hud(&draw);
+    unsafe { shutdown(&SLOT, &api) };
+    assert_eq!(calls.lock().unwrap().len(), first_frame);
+    assert_eq!(fake.logs(), ["Painter: stopped: a hook panicked"]);
 }

@@ -4,7 +4,7 @@
 use crate::{Error, Result, sys};
 use std::fmt::Display;
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
 
 /// Severity for [`Host::log`].
 ///
@@ -74,6 +74,9 @@ pub(crate) struct HostSlot {
     table: AtomicPtr<sys::vise_host_api_v1>,
     /// Calls using the table right now.
     users: AtomicUsize,
+    /// The plugin's callbacks and [`NativeHook`](crate::NativeHook)s are not to
+    /// run any more.
+    stopped: AtomicBool,
 }
 
 impl HostSlot {
@@ -82,6 +85,7 @@ impl HostSlot {
             name,
             table: AtomicPtr::new(std::ptr::null_mut()),
             users: AtomicUsize::new(0),
+            stopped: AtomicBool::new(false),
         }
     }
 
@@ -92,18 +96,24 @@ impl HostSlot {
     /// until [`close`](Self::close) returns.
     pub(crate) unsafe fn open(&'static self, table: NonNull<sys::vise_host_api_v1>) -> Host {
         self.table.store(table.as_ptr(), Ordering::SeqCst);
+        self.stopped.store(false, Ordering::SeqCst);
         Host { slot: self }
     }
 
-    /// Takes the table away again: from now on every [`Host`] call fails.
-    /// Waits for calls other threads are in the middle of.
+    /// Takes the table away again: from now on every [`Host`] call fails, and
+    /// hooks only forward. Waits for calls other threads are in the middle of.
     pub(crate) fn close(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
         // SeqCst here and in `HostSlot::with`: a call either sees the null, or
         // is counted by the time this looks.
         self.table.store(std::ptr::null_mut(), Ordering::SeqCst);
         while self.users.load(Ordering::SeqCst) != 0 {
             std::thread::yield_now();
         }
+    }
+
+    pub(crate) fn has_stopped(&self) -> bool {
+        self.stopped.load(Ordering::SeqCst)
     }
 
     /// Whether this slot is open with `table`.
@@ -155,6 +165,16 @@ impl Host {
         f: impl FnOnce(&sys::vise_host_api_v1) -> Result<R>,
     ) -> Result<R> {
         self.slot.with(f)?
+    }
+
+    /// Stops the plugin, see [`Plugin`](crate::Plugin), and logs why.
+    pub(crate) fn stop(&self, why: impl Display) {
+        self.log(LogLevel::Error, format_args!("stopped: {why}"));
+        self.slot.stopped.store(true, Ordering::SeqCst);
+    }
+
+    pub(crate) fn has_stopped(&self) -> bool {
+        self.slot.has_stopped()
     }
 
     /// The plugin's name ([`PluginInfo::name`](crate::PluginInfo::name)).

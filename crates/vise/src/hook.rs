@@ -9,8 +9,9 @@
 //! outside VISE's fault guard, and may be called after the hook is removed.
 //! See VISE's `docs/hooks.md`. Native-handler detours run on the script
 //! thread that called the native, so they may call the handler they hook.
-//! VISE removes a plugin's hooks itself when the plugin stops, before
-//! `shutdown` runs; plugins need not unregister them.
+//! VISE removes a plugin's hooks itself when it unloads the plugin, before
+//! `shutdown` runs; plugins need not unregister them. Until then a detour keeps
+//! running, even if the plugin has stopped ([`Plugin`](crate::Plugin)).
 //!
 //! VISE 1.1.0 has hooks on Windows (and so under Wine and Proton) only: its
 //! native Linux build has no [`Capability::Hooks`](crate::Capability::Hooks),
@@ -108,7 +109,7 @@ impl GameExecutable {
     }
 }
 
-/// A registered hook. VISE removes it when the plugin stops; pass it to
+/// A registered hook. VISE removes it when it unloads the plugin; pass it to
 /// [`Host::unregister_hook`] to remove it sooner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HookHandle(sys::vise_handle_t);

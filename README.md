@@ -61,7 +61,7 @@ fn tick(&mut self, natives: NativeInvoker<'_>, _: f64) -> vise::Result<()> {
 }
 ```
 
-An error returned from `tick`, or a panic in one of the plugin's callbacks, is logged and stops the mod. A panic in a hook isn't logged (`NativeHook::take_panic` has it), and the call goes on to the game.
+An error returned from `tick`, or a panic in one of the plugin's callbacks or `native_hook!`s, is logged and stops the mod.
 
 It's the plugin's `Host` with two compile-time rules: it can't be kept after the tick, and it can't be used on another thread. So a native call in the wrong place doesn't compile. A key handler gets only a `Host`: note there what to do, and do it in the next tick (`NativeInvoker`'s docs have an example). A hook doesn't get one either: it runs on the script thread, but VISE accepts native calls only during the tick. Its `HookedCall` runs the game's handlers instead.
 
