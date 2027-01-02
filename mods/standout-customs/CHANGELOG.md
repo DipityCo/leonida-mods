@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3](https://github.com/DipityCo/leonida-mods/compare/standout-customs-v0.1.2...standout-customs-v0.1.3) - 2027-01-02
+
+### Added
+
+- *(vise)* [**breaking**] give peds, vehicles and entities handle types of their own
+- *(vise)* [**breaking**] stop a plugin when it panics
+
+### Fixed
+
+- *(vise)* [**breaking**] stop a plugin's hooks along with it
+- *(vise)* [**breaking**] don't read a list in a hook once a native has run
+
+### Other
+
+- Merge pull request #9 from DipityCo/vise-typed-handles
+- *(standout-customs)* use vise's Ped and Vehicle
+- *(standout-customs)* add a workflow for release candidates
+- *(standout-customs)* log the mod's version when it loads
+- *(vise)* [**breaking**] hand over key presses only in the tick
+- *(vise)* tighten the rules for giving a native a signature
+- *(vise)* [**breaking**] remove NativeHook::is_installed
+- *(vise)* go back to version 0.0.1
+
 ## [0.1.2](https://github.com/DipityCo/leonida-mods/compare/standout-customs-v0.1.1...standout-customs-v0.1.2) - 2026-12-30
 
 ### Added
