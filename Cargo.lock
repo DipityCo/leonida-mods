@@ -114,7 +114,7 @@ dependencies = [
 
 [[package]]
 name = "standout-customs"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "log",
  "serde",
@@ -181,7 +181,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "vise"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "log",
  "serde",
