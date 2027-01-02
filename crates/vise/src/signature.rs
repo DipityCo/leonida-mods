@@ -1,7 +1,7 @@
 //! Native signatures as types: what a native takes and returns, carried by
 //! [`Native<S>`] so that calls and hooks are checked against it.
 
-use crate::{FromCells, NativeArg, NativeArgs, NativeCall, NativeHandle};
+use crate::{Entity, FromCells, NativeArg, NativeArgs, NativeCall, NativeHandle, Ped, Vehicle};
 use std::convert::Infallible;
 use std::ffi::CStr;
 use std::fmt;
@@ -21,11 +21,11 @@ mod sealed {
 }
 
 /// A native's signature, written as a function type of [`Param`]s:
-/// `fn(NativeHandle, u32) -> bool`. Up to 12 parameters.
+/// `fn(Vehicle, u32) -> bool`. Up to 12 parameters.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a native signature",
     label = "this native has no usable signature",
-    note = "a signature is a function type such as `fn(NativeHandle, u32) -> bool`",
+    note = "a signature is a function type such as `fn(Vehicle, u32) -> bool`",
     note = "if the catalog gives the native none, add it with `Native::with_signature`"
 )]
 pub trait Signature: sealed::Sealed + Copy + 'static {
@@ -46,9 +46,10 @@ pub trait Signature: sealed::Sealed + Copy + 'static {
 
 /// The type of one parameter in a [`Signature`].
 ///
-/// Plain values (`u32`, `i32`, `u64`, `f32`, `bool`, [`NativeHandle`] or an
-/// `Option` of one) stand for themselves. A pointer's type only names it, and callers and hooks have
-/// one each that can't outlive what it points at:
+/// Plain values (`u32`, `i32`, `u64`, `f32`, `bool`, and [`Ped`], [`Vehicle`],
+/// [`Entity`] and [`NativeHandle`] or an `Option` of one) stand for themselves. A
+/// pointer's type only names it, and callers and hooks have one each that can't
+/// outlive what it points at:
 ///
 /// | parameter | a caller passes | a hook is given |
 /// |---|---|---|
@@ -82,7 +83,14 @@ macro_rules! plain_params {
     )*};
 }
 
-plain_params!(u32, i32, u64, f32, bool, NativeHandle, Option<NativeHandle>);
+plain_params!(u32, i32, u64, f32, bool);
+plain_params!(NativeHandle, Entity, Ped, Vehicle);
+plain_params!(
+    Option<NativeHandle>,
+    Option<Entity>,
+    Option<Ped>,
+    Option<Vehicle>
+);
 
 /// A pointer the native reads a `T` from. Callers pass `&T`; `In<CStr>` is
 /// text, passed as a `&CStr`, and [`In<Array>`](crate::rage::Array) one of the
@@ -116,7 +124,7 @@ impl<P> ScriptPointer<'_, P> {
     /// It must point at what `P` says, or be 0, for as long as the result is
     /// used, and natives must be able to use it as they use a script's. A cell
     /// for a list ([`Out<Array>`](crate::rage::Array)) must hold null or an
-    /// array once the hooked native has run.
+    /// array that is there, each time [`HookedCall::forward`] has run.
     #[must_use]
     pub const unsafe fn from_address(address: u64) -> Self {
         Self(address, PhantomData)

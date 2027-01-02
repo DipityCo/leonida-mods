@@ -36,6 +36,7 @@
 //! VISE 1.1.0 has hooks on Windows (and so under Wine and Proton), but not in
 //! its native Linux build: check [`Capability::Hooks`](crate::Capability::Hooks).
 
+use crate::plugin::panic_line;
 use crate::{
     Error, FromCells, HookHandle, Host, Native, NativeArg, NativeArgs, NativeCall, Result,
     Signature,
@@ -44,8 +45,8 @@ use std::ffi::c_void;
 use std::fmt;
 use std::marker::PhantomData;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicPtr, Ordering};
 
 #[cfg(doc)]
 use crate::ScriptPointer;
@@ -95,8 +96,8 @@ pub struct NativeHook {
     detour: Handler,
     /// Written by VISE before the hook goes live.
     original: AtomicPtr<c_void>,
-    panics: AtomicU32,
-    last_panic: Mutex<Option<String>>,
+    /// The plugin's, set before the hook goes live.
+    host: OnceLock<Host>,
 }
 
 impl NativeHook {
@@ -108,8 +109,7 @@ impl NativeHook {
             native,
             detour,
             original: AtomicPtr::new(std::ptr::null_mut()),
-            panics: AtomicU32::new(0),
-            last_panic: Mutex::new(None),
+            host: OnceLock::new(),
         }
     }
 
@@ -117,12 +117,6 @@ impl NativeHook {
     #[must_use]
     pub fn native(&self) -> Native {
         self.native
-    }
-
-    /// Whether the hook has been installed (and the original is callable).
-    #[must_use]
-    pub fn is_installed(&self) -> bool {
-        self.original().is_some()
     }
 
     /// The handler as it was, once installed: calling it skips this hook.
@@ -134,18 +128,6 @@ impl NativeHook {
         // SAFETY: VISE stored a pointer to code with the handler's own
         // signature, which stays callable for the life of the process.
         Some(unsafe { std::mem::transmute::<*mut c_void, Handler>(original) })
-    }
-
-    /// How many times the detour body panicked. A panic is caught at the
-    /// detour, and the game's handler is run if the body had not run it yet.
-    #[must_use]
-    pub fn panics(&self) -> u32 {
-        self.panics.load(Ordering::Relaxed)
-    }
-
-    /// The last panic's message, if one came since the last call.
-    pub fn take_panic(&self) -> Option<String> {
-        self.last_panic.lock().ok()?.take()
     }
 }
 
@@ -222,6 +204,9 @@ pub struct HookedCall<'c, S> {
     ctx: &'c mut NativeCtx,
     original: Handler,
     forwarded: bool,
+    /// Whether the lists `forward` brought are still there: no native has run
+    /// since.
+    list_is_there: bool,
     signature: PhantomData<S>,
 }
 
@@ -294,6 +279,7 @@ impl<'c, S: Signature> HookedCall<'c, S> {
     /// than once.
     pub fn forward(&mut self) {
         self.forwarded = true;
+        self.list_is_there = true;
         // SAFETY: the game's own context for this native's handler, with the
         // cells the script passed.
         unsafe { (self.original)(self.ctx) }
@@ -305,11 +291,18 @@ impl<'c, S: Signature> HookedCall<'c, S> {
         self.forwarded
     }
 
+    pub(crate) fn list_is_there(&self) -> bool {
+        self.list_is_there
+    }
+
     /// Asks the game's handler something else, with this call's pointers if
     /// need be: `call.ask((vehicle, OTHER_SLOT, filter, out))`. Returns what it
     /// answers; this call's own result stays as it is. A list it answers into
-    /// `out` takes the place of the one there.
+    /// `out` takes the place of the one there for the script, but this hook can't
+    /// read it, nor any from before ([`ScriptPointer::list`]). To read one,
+    /// [`call`](Self::call) this native's [`handler`](Host::handler) instead.
     pub fn ask(&mut self, mut args: S::Given<'_>) -> S::Ret {
+        self.list_is_there = false;
         // SAFETY: this native's own handler and types, on the script thread
         // (detours run there). Pointers among the arguments are ones a script
         // passed for the same kind of parameter, in a call that has not ended.
@@ -318,8 +311,10 @@ impl<'c, S: Signature> HookedCall<'c, S> {
 
     /// Runs another native's handler, from [`Host::handler`], and returns
     /// its result. A list it answers is copied into its
-    /// [`OutArray`](crate::rage::OutArray).
+    /// [`OutArray`](crate::rage::OutArray). One this call's own native answered can't
+    /// be read any more ([`ScriptPointer::list`]).
     pub fn call<T: Signature>(&mut self, handler: HandlerFn<T>, mut args: T::Args<'_>) -> T::Ret {
+        self.list_is_there = false;
         // SAFETY: the arguments and the result are the native's signature's,
         // vouched for by `Native::with_signature`'s caller; detours run on the
         // script thread. The native has just returned when `answered` runs.
@@ -353,7 +348,7 @@ pub unsafe fn run_detour<S: Signature>(
     ctx: *mut NativeCtx,
     body: impl for<'c> FnOnce(&mut HookedCall<'c, S>, S::Given<'c>),
 ) {
-    let Some(original) = hook.original() else {
+    let (Some(original), Some(host)) = (hook.original(), hook.host.get()) else {
         return;
     };
     // SAFETY: per the contract; the game's context is plain data.
@@ -364,22 +359,15 @@ pub unsafe fn run_detour<S: Signature>(
         ctx,
         original,
         forwarded: false,
+        list_is_there: false,
         signature: PhantomData,
     };
-    let Some(given) = detour.given() else {
+    let Some(given) = detour.given().filter(|_| !host.has_stopped()) else {
         detour.forward();
         return;
     };
     if let Err(panic) = catch_unwind(AssertUnwindSafe(|| body(&mut detour, given))) {
-        hook.panics.fetch_add(1, Ordering::Relaxed);
-        let message = panic
-            .downcast_ref::<&str>()
-            .map(|s| (*s).to_owned())
-            .or_else(|| panic.downcast_ref::<String>().cloned())
-            .unwrap_or_else(|| "<non-string panic>".into());
-        if let Ok(mut last) = hook.last_panic.try_lock() {
-            *last = Some(message);
-        }
+        host.stop(panic_line(hook.native.name(), &*panic));
         if !detour.forwarded {
             detour.forward();
         }
@@ -424,8 +412,8 @@ pub unsafe fn run_detour<S: Signature>(
 /// ```
 ///
 /// The body decides whether and when the game's handler runs
-/// ([`HookedCall::forward`]). A panic in the body is caught (and counted,
-/// [`NativeHook::panics`]); if the handler had not run yet, it runs then, so
+/// ([`HookedCall::forward`]). A panic in the body stops the plugin
+/// ([`Plugin`](crate::Plugin)); if the handler had not run yet, it runs then, so
 /// the game still gets an answer.
 #[macro_export]
 macro_rules! native_hook {
@@ -528,7 +516,7 @@ impl Host {
     /// hook). Errors name the native.
     ///
     /// Needs [`Capability::Hooks`](crate::Capability::Hooks). VISE removes
-    /// the hook when the plugin stops.
+    /// the hook when it unloads the plugin.
     pub fn hook(&self, hook: &'static NativeHook) -> Result<HookHandle> {
         let Found { rva, bytes, .. } = self.find_handler(hook.native)?;
         // SAFETY: the handler of the hook's native: `native_hook!` takes
@@ -546,7 +534,8 @@ impl Host {
         rva: u64,
         expected: &[u8],
     ) -> Result<HookHandle> {
-        let was_installed = hook.is_installed();
+        let _ = hook.host.set(*self);
+        let had_original = hook.original().is_some();
         // SAFETY: the detour has the handler signature (one context
         // pointer) and never unwinds; `original` is a 'static slot of that
         // function-pointer type; the address is the caller's contract.
@@ -558,10 +547,10 @@ impl Host {
                 expected,
             )
         };
-        if registered.is_err() && !was_installed {
+        if registered.is_err() && !had_original {
             // VISE writes the original before the hook goes live, so it may
-            // be there though the hook is not (`is_installed` reads it). A
-            // hook that was live before still needs it.
+            // be there though the hook is not. A hook that was live before
+            // still needs it.
             hook.original.store(std::ptr::null_mut(), Ordering::Release);
         }
         registered.map_err(|e| e.context(hook.native.name()))
@@ -585,6 +574,8 @@ mod tests {
     use crate::{In, Out};
     use crate::{NativeHandle, NativeHash, sys};
     use std::ptr::NonNull;
+    use std::sync::Mutex;
+    use std::sync::atomic::AtomicU32;
 
     /// What the fake `register_hook` saw: (rva, detour, expected bytes).
     static REGISTERED: Mutex<Vec<(u64, usize, Vec<u8>)>> = Mutex::new(Vec::new());
@@ -659,7 +650,6 @@ mod tests {
 
     const DOUBLED_NATIVE: Native<fn() -> u64> = native("TEST::DOUBLED");
     const ASKS_NATIVE: Native<fn(u32, u64) -> u32> = native("TEST::ASKS");
-    const PANICS_NATIVE: Native<fn(u32) -> u64> = native("TEST::PANICS");
     const TYPED_NATIVE: Native<fn(NativeHandle, bool) -> u64> = native("TEST::TYPED");
     const FLAG_NATIVE: Native<fn(u32) -> bool> = native("TEST::FLAG");
     const HANDLE_NATIVE: Native<fn(u32) -> NativeHandle> = native("TEST::HANDLE");
@@ -678,13 +668,6 @@ mod tests {
             assert_eq!(call.result(), Some(3), "this call's result stays");
             let other = HandlerFn { handler: fake_handler, signature: PhantomData::<fn(u32) -> u32> };
             assert_eq!(call.call(other, 5), 5);
-        };
-        static PANICS: PANICS_NATIVE = |call, first| {
-            if first == 1 {
-                panic!("before forward");
-            }
-            call.forward();
-            panic!("after forward");
         };
         static TYPED: TYPED_NATIVE = |call, handle, flag| {
             call.forward();
@@ -708,19 +691,18 @@ mod tests {
     }
 
     #[test]
-    fn detours_forward_change_and_contain_panics() {
+    fn detours_forward_and_change_calls() {
         let host = host(table());
-        assert!(!DOUBLED.is_installed());
+        assert!(DOUBLED.original().is_none());
         unsafe {
             host.register_native(&DOUBLED, 0x100, &[]).unwrap();
             host.register_native(&ASKS, 0x200, &[0x56, 0x57]).unwrap();
-            host.register_native(&PANICS, 0x300, &[]).unwrap();
             host.register_native(&TYPED, 0x400, &[]).unwrap();
             host.register_native(&FLAG, 0x500, &[]).unwrap();
             host.register_native(&HANDLE, 0x600, &[]).unwrap();
             host.register_native(&NOTHING, 0x700, &[]).unwrap();
         }
-        assert!(DOUBLED.is_installed());
+        assert!(DOUBLED.original().is_some());
         assert_eq!(DOUBLED.native().name(), "TEST::DOUBLED");
         {
             let registered = REGISTERED.lock().unwrap();
@@ -735,9 +717,7 @@ mod tests {
 
         assert_eq!(game_call(&DOUBLED, &mut [1, 2]), 6);
         assert_eq!(game_call(&ASKS, &mut [1, 2]), 3);
-        assert_eq!(ASKS.panics(), 0, "{:?}", ASKS.take_panic());
         assert_eq!(game_call(&NOTHING, &mut [7, 8, 9]), 24);
-        assert_eq!(NOTHING.panics(), 0, "{:?}", NOTHING.take_panic());
 
         // Typed arguments: the body runs only with enough cells.
         assert_eq!(
@@ -762,16 +742,70 @@ mod tests {
         };
         unsafe { (HANDLE.detour)(&mut ctx) };
         assert_eq!(result, [2, 1, 3]);
+        assert!(!host.has_stopped(), "no hook panicked");
+    }
 
-        HANDLED.lock().unwrap().clear();
-        // Panics before forwarding: the handler still runs, once.
-        assert_eq!(game_call(&PANICS, &mut [1, 3]), 4);
-        // Panics after forwarding: not run twice.
-        assert_eq!(game_call(&PANICS, &mut [2, 3]), 5);
-        assert_eq!(*HANDLED.lock().unwrap(), [vec![1, 3], vec![2, 3]]);
-        assert_eq!(PANICS.panics(), 2);
-        assert_eq!(PANICS.take_panic().as_deref(), Some("after forward"));
-        assert_eq!(PANICS.take_panic(), None);
+    #[test]
+    fn a_panic_in_a_hook_stops_the_plugin_and_its_hooks() {
+        const PANICS_NATIVE: Native<fn(u32) -> u64> = native("TEST::PANICS");
+        static LOGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+        /// How often the game's handler ran.
+        static RAN: AtomicU32 = AtomicU32::new(0);
+
+        unsafe extern "C" fn log(_: *mut c_void, _: i32, line: sys::vise_str_view_t) {
+            let line = String::from_utf8_lossy(unsafe { line.as_bytes() }).into_owned();
+            LOGS.lock().unwrap().push(line);
+        }
+        crate::__handler_fn! {
+            unsafe fn counted_handler(ctx: *mut NativeCtx) {
+                RAN.fetch_add(1, Ordering::Relaxed);
+                unsafe { *(*ctx).result = 5 };
+            }
+        }
+        unsafe extern "C" fn register_counted(
+            _: *mut c_void,
+            desc: *const sys::vise_hook_desc_v1,
+            _: *mut sys::vise_handle_t,
+        ) -> sys::vise_status_t {
+            unsafe { *(*desc).original = counted_handler as *mut c_void };
+            sys::VISE_OK
+        }
+        crate::native_hook! {
+            static BEFORE: PANICS_NATIVE = |_call, _| panic!("before forward");
+            static AFTER: PANICS_NATIVE = |call, _| {
+                call.forward();
+                panic!("after forward");
+            };
+            static CHANGES: PANICS_NATIVE = |call, _| {
+                call.forward();
+                call.set_result(6);
+            };
+        }
+        let mut api = *table();
+        api.log = Some(log);
+        api.register_hook = Some(register_counted);
+        let api: &'static _ = Box::leak(Box::new(api));
+        let (first, second) = (host(api), host(api));
+        unsafe {
+            first.register_native(&BEFORE, 0xA00, &[]).unwrap();
+            first.register_native(&CHANGES, 0xB00, &[]).unwrap();
+            second.register_native(&AFTER, 0xC00, &[]).unwrap();
+        }
+        assert_eq!(game_call(&CHANGES, &mut [1]), 6);
+        RAN.store(0, Ordering::Relaxed);
+        // However it goes, the game's handler runs once for each call.
+        for (hook, ran) in [(&BEFORE, 1), (&BEFORE, 2), (&CHANGES, 3), (&AFTER, 4)] {
+            assert_eq!(game_call(hook, &mut [1]), 5);
+            assert_eq!(RAN.load(Ordering::Relaxed), ran);
+        }
+        assert!(first.has_stopped() && second.has_stopped());
+        assert_eq!(
+            *LOGS.lock().unwrap(),
+            [
+                "Test: stopped: panic in TEST::PANICS: before forward",
+                "Test: stopped: panic in TEST::PANICS: after forward"
+            ]
+        );
     }
 
     /// Writes the original, then fails, as if patching the code failed.
@@ -785,7 +819,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hook_that_failed_is_not_installed() {
+    fn a_hook_that_failed_has_no_original() {
         const HALF_NATIVE: Native<fn()> = native("TEST::HALF");
         crate::native_hook! {
             static HALF: HALF_NATIVE = |call| call.forward();
@@ -794,11 +828,11 @@ mod tests {
         api.register_hook = Some(register_hook_halfway);
         let failing = host(Box::leak(Box::new(api)));
         assert!(unsafe { failing.register_native(&HALF, 0x800, &[]) }.is_err());
-        assert!(!HALF.is_installed());
+        assert!(HALF.original().is_none());
         // Hooking it again fails too, but the first hook is live and calls it.
         unsafe { host(table()).register_native(&HALF, 0x800, &[]) }.unwrap();
         assert!(unsafe { failing.register_native(&HALF, 0x800, &[]) }.is_err());
-        assert!(HALF.is_installed());
+        assert!(HALF.original().is_some());
     }
 
     // Writes 10 result cells with an aligned AVX-width store's footprint and
@@ -872,15 +906,19 @@ mod tests {
             assert_eq!(out.hashes(call), Err(ArrayError::NotAnswered));
             assert_eq!(filter.hashes(), Ok(vec![8, 9]), "there from the start");
             call.forward();
+            if key == 0 {
+                assert!(out.list(call).unwrap().is_null());
+                assert_eq!(out.read(call).unwrap_err(), ArrayError::Null);
+                assert_eq!(out.hashes(call), Ok(vec![]));
+                return;
+            }
             let list = out.list(call).unwrap();
             assert_eq!(list.hashes(), Ok(vec![key, 8, 9]));
-            // The same cell, asked for another list, then for none.
+            // Only `forward` is sure to answer into every cell.
             call.ask((5, filter, out));
-            assert_eq!(out.hashes(call), Ok(vec![5, 8, 9]));
-            call.ask((0, filter, out));
-            assert!(out.list(call).unwrap().is_null());
-            assert_eq!(out.read(call).unwrap_err(), ArrayError::Null);
-            assert_eq!(out.hashes(call), Ok(vec![]));
+            assert_eq!(out.hashes(call), Err(ArrayError::Outdated));
+            call.forward();
+            assert_eq!(out.hashes(call), Ok(vec![key, 8, 9]));
 
             // A list of one's own is a copy: later answers leave it alone.
             let lists = HandlerFn { handler: lists_handler, signature: PhantomData::<Lists> };
@@ -892,6 +930,9 @@ mod tests {
             assert_eq!(two.array().unwrap().count, 3);
             call.call(lists, (0, filter, &mut one));
             assert_eq!(one.into_array().unwrap_err(), ArrayError::Null);
+
+            // But those answers took the place of the script's list.
+            assert_eq!(out.hashes(call), Err(ArrayError::Outdated));
             call.ask((4, filter, out));
         };
     }
@@ -913,9 +954,12 @@ mod tests {
                 std::ptr::from_mut(&mut cell) as u64,
             ],
         );
-        assert_eq!(LISTS.panics(), 0, "{:?}", LISTS.take_panic());
         assert_ne!(cell, 0x1234_5678, "the script gets the last list asked for");
         assert_eq!(ANSWER.lock().unwrap().data[0], 4);
+        // No list at all.
+        let cells = [&raw const filter as u64, &raw mut cell as u64];
+        game_call(&LISTS, &mut [0, cells[0], cells[1]]);
+        assert!(!host.has_stopped(), "the hook did not panic");
     }
 
     unsafe extern "C" fn register_lists_hook(

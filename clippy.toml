@@ -1,2 +1,2 @@
-# A native's signature is a type: `Native<fn(NativeHandle, u32, Out<u64>) -> bool>`.
+# A native's signature is a type: `Native<fn(Vehicle, u32, Out<u64>) -> bool>`.
 type-complexity-threshold = 600

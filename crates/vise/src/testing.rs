@@ -9,17 +9,18 @@
 //! ```
 //! use vise::natives::{ENTITY, PED, VEHICLE};
 //! use vise::testing::FakeGame;
-//! use vise::{NativeHandle, NativeInvoker};
+//! use vise::{NativeHandle, NativeInvoker, Ped, Vehicle};
 //!
 //! /// Takes a part off the vehicle `ped` is in.
-//! fn take_off(natives: NativeInvoker<'_>, ped: NativeHandle, part: u32) -> vise::Result<()> {
+//! fn take_off(natives: NativeInvoker<'_>, ped: Ped, part: u32) -> vise::Result<()> {
 //!     match natives.call(PED::GET_VEHICLE_PED_IS_USING, (ped, false))? {
 //!         Some(car) => natives.call(VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE, (car, part)),
 //!         None => Ok(()),
 //!     }
 //! }
 //!
-//! let (ped, car) = (NativeHandle { lo: 1, hi: 0 }, NativeHandle { lo: 2, hi: 0 });
+//! let ped = Ped(NativeHandle { lo: 1, hi: 0 });
+//! let car = Vehicle(NativeHandle { lo: 2, hi: 0 });
 //! let game = FakeGame::new();
 //! take_off(game.natives(), ped, 7)?;
 //! assert_eq!(game.times_called(VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE, (car, 7)), 0);
@@ -209,12 +210,13 @@ impl ScriptPointer<'_, Out<Array>> {
 #[cfg(all(test, feature = "natives"))]
 mod tests {
     use super::*;
-    use crate::NativeHandle;
     use crate::natives::{ENTITY, PED, PLAYER, VEHICLE};
     use crate::rage::OutArray;
+    use crate::{NativeHandle, Ped, Vehicle};
     use std::cell::Cell;
 
-    const CAR: NativeHandle = NativeHandle { lo: 1, hi: 2 };
+    const DRIVER: Ped = Ped(NativeHandle { lo: 3, hi: 4 });
+    const CAR: Vehicle = Vehicle(NativeHandle { lo: 1, hi: 2 });
 
     fn parts(game: &FakeGame<'_>) -> Vec<u32> {
         let mut out = OutArray::new();
@@ -228,7 +230,10 @@ mod tests {
         let game = FakeGame::new();
         let natives = game.natives();
         assert_eq!(natives.call(PLAYER::PLAYER_PED_ID, ()), Ok(None));
-        assert_eq!(natives.call(ENTITY::DOES_ENTITY_EXIST, CAR), Ok(false));
+        assert_eq!(
+            natives.call(ENTITY::DOES_ENTITY_EXIST, CAR.into()),
+            Ok(false)
+        );
         assert_eq!(parts(&game), []);
     }
 
@@ -237,11 +242,11 @@ mod tests {
         let is_in = Cell::new(false);
         let game = FakeGame::new();
         game.on(PED::GET_VEHICLE_PED_IS_USING, |(ped, _)| {
-            (ped == CAR && is_in.get()).then_some(CAR)
+            (ped == DRIVER && is_in.get()).then_some(CAR)
         });
         let vehicle = || {
             let of = PED::GET_VEHICLE_PED_IS_USING;
-            game.natives().call(of, (CAR, false)).unwrap()
+            game.natives().call(of, (DRIVER, false)).unwrap()
         };
         assert_eq!(vehicle(), None);
         is_in.set(true);
@@ -277,7 +282,7 @@ mod tests {
         let test = || {
             let game = FakeGame::new();
             game.on(ENTITY::DOES_ENTITY_EXIST, |_| panic!("not this one"));
-            let called = game.natives().call(ENTITY::DOES_ENTITY_EXIST, CAR);
+            let called = game.natives().call(ENTITY::DOES_ENTITY_EXIST, CAR.into());
             assert!(called.is_err());
         };
         let why = catch_unwind(test).unwrap_err();

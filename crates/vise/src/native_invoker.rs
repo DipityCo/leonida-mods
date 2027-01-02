@@ -16,10 +16,10 @@ use std::marker::PhantomData;
 ///
 /// ```no_run
 /// use vise::natives::{PED, PLAYER};
-/// use vise::{NativeHandle, NativeInvoker};
+/// use vise::{NativeInvoker, Vehicle};
 ///
 /// /// Takes one, so it can only be called in a tick.
-/// fn vehicle(natives: NativeInvoker<'_>) -> vise::Result<Option<NativeHandle>> {
+/// fn vehicle(natives: NativeInvoker<'_>) -> vise::Result<Option<Vehicle>> {
 ///     let Some(ped) = natives.call(PLAYER::PLAYER_PED_ID, ())? else {
 ///         return Ok(None);
 ///     };
@@ -132,9 +132,9 @@ impl NativeInvoker<'_> {
     /// ```no_run
     /// use vise::natives::VEHICLE;
     /// use vise::rage::OutArray;
-    /// use vise::{NativeHandle, NativeInvoker};
+    /// use vise::{NativeInvoker, Vehicle};
     ///
-    /// fn presets(natives: NativeInvoker<'_>, vehicle: NativeHandle) -> vise::Result<Vec<u32>> {
+    /// fn presets(natives: NativeInvoker<'_>, vehicle: Vehicle) -> vise::Result<Vec<u32>> {
     ///     let mut presets = OutArray::new();
     ///     natives.call(VEHICLE::_GET_SHOP_VEHICLE_PRESETS, (vehicle, &mut presets))?;
     ///     Ok(presets.hashes()?) // copied out as the native returned
@@ -146,7 +146,7 @@ impl NativeInvoker<'_> {
     ///
     /// ```compile_fail,E0308
     /// # use vise::natives::VEHICLE;
-    /// # fn slot(natives: vise::NativeInvoker<'_>, vehicle: vise::NativeHandle) -> vise::Result<u32> {
+    /// # fn slot(natives: vise::NativeInvoker<'_>, vehicle: vise::Vehicle) -> vise::Result<u32> {
     /// natives.call(VEHICLE::_GET_VEHICLE_MOD_ITEM_SLOT, vehicle) // takes the item's hash
     /// # }
     /// ```

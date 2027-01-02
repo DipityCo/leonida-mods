@@ -54,7 +54,7 @@
 //!
 //! fn tick(&mut self, natives: NativeInvoker<'_>, _dt_seconds: f64) -> vise::Result<()> {
 //!     if let Some(ped) = natives.call(PLAYER::PLAYER_PED_ID, ())? {
-//!         // `ped` is the player's `NativeHandle`.
+//!         // `ped` is the player's `Ped`.
 //!     }
 //!     Ok(())
 //! }
@@ -149,7 +149,8 @@ pub use hud::{Color, Hud, Rect, TextAlign};
 pub use inbox::Inbox;
 pub use input::{Hotkey, Key, KeyEvent};
 pub use native::{
-    FromCells, Native, NativeArg, NativeArgs, NativeCall, NativeHandle, NativeHash, joaat,
+    Entity, FromCells, Native, NativeArg, NativeArgs, NativeCall, NativeHandle, NativeHash, Ped,
+    Vehicle, joaat,
 };
 pub use native_hook::{HandlerFn, HookedCall, NativeHook};
 pub use native_invoker::NativeInvoker;

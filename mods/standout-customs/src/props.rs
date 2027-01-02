@@ -3,7 +3,7 @@
 //! last ones have gone.
 
 use vise::natives::PROPSET;
-use vise::{Host, NativeHandle, NativeInvoker};
+use vise::{Host, NativeInvoker, Vehicle};
 
 /// The only executable these places in its memory are right for: 1.0.2.1.
 const TIMESTAMP: u32 = 0x6af7_83d4;
@@ -21,7 +21,7 @@ const PROP_SET: u64 = 0x20;
 const PART: u64 = 0x40;
 
 /// Has the game put the props on `car` that come with its parts.
-pub fn allow(natives: NativeInvoker<'_>, car: NativeHandle) -> vise::Result<()> {
+pub fn allow(natives: NativeInvoker<'_>, car: Vehicle) -> vise::Result<()> {
     if natives.call(PROPSET::_GET_NUM_VEHICLE_PROP_SETS, car)? == 0 {
         natives.call(PROPSET::_ADD_PROP_SET_FOR_VEHICLE, (car, 0))?;
     }
@@ -36,7 +36,7 @@ pub fn allow(natives: NativeInvoker<'_>, car: NativeHandle) -> vise::Result<()> 
 }
 
 /// Whether `car` still has the props that came with `part`.
-pub fn has_those_of(host: Host, car: NativeHandle, part: u32) -> bool {
+pub fn has_those_of(host: Host, car: Vehicle, part: u32) -> bool {
     let Some(props) = props_of(host, car) else {
         return false;
     };
@@ -49,7 +49,7 @@ pub fn has_those_of(host: Host, car: NativeHandle, part: u32) -> bool {
 
 /// Where the game keeps the car's props; `None` if it has no room for any, or the
 /// executable is another one.
-fn props_of(host: Host, car: NativeHandle) -> Option<u64> {
+fn props_of(host: Host, car: Vehicle) -> Option<u64> {
     #[repr(C, align(16))]
     struct Aligned([u64; 2]);
     type OfHandle = unsafe extern "system" fn(*const Aligned) -> u64;
@@ -59,7 +59,7 @@ fn props_of(host: Host, car: NativeHandle) -> Option<u64> {
     if game.coff_timestamp() != TIMESTAMP {
         return None;
     }
-    let handle = Aligned([car.lo, car.hi]);
+    let handle = Aligned([car.0.lo, car.0.hi]);
     // SAFETY: the game's own functions, called as its natives call them, on the
     // script thread, for a car that exists.
     let props = unsafe {
